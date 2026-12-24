@@ -1,0 +1,21 @@
+/** Serves dist/ and a page under a strict content policy, and remembers what was asked for. */
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+
+const PAGE = `<!doctype html><title>file-scan</title><script type="module" src="/page.js"></script>`;
+const SCRIPTS = {
+  "/page.js": `import { scanFile } from "/dist/index.js"; import { describe } from "/dist/messages.js"; import * as numbers from "/numbers.js"; Object.assign(window, { scanFile, describe, numbers, ready: true });`,
+  "/stuck.js": "for (;;);",
+};
+const TYPES = { js: "text/javascript", html: "text/html" };
+let asked = [];
+
+createServer(async (request, response) => {
+  const path = request.url.split("?")[0];
+  if (path === "/asked") return response.end(JSON.stringify(asked.splice(0)));
+  asked.push(path);
+  response.setHeader("content-security-policy", "default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'");
+  response.setHeader("x-content-type-options", "nosniff");
+  response.setHeader("content-type", TYPES[path === "/" ? "html" : path.split(".").pop()] ?? "application/octet-stream");
+  try { response.end(path === "/" ? PAGE : SCRIPTS[path] ?? await readFile(new URL(path.startsWith("/dist/") ? `..${path}` : `../test-results/built${path}`, import.meta.url))); } catch { response.writeHead(404).end("Not found"); }
+}).listen(4173, "127.0.0.1");

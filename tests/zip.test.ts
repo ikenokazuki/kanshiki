@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { readDirectory, unpack, Unreadable } from "../src/zip.ts";
+import { openZip, Unreadable } from "../src/zip.ts";
 import { ascii, concat, noise } from "./helpers/pe.ts";
 import { buildZip, type File, record, utf8 } from "./helpers/zip.ts";
 
 const blob = (b: Uint8Array) => new Blob([b as Uint8Array<ArrayBuffer>]);
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 async function open(zip: Uint8Array, max = 100) {
-  const file = blob(zip), directory = await readDirectory(file, max);
-  return { ...directory, names: directory.entries.map((e) => e.name), read: (i = 0, limit = 1e6) => unpack(file, directory.entries[i]!, limit) };
+  const archive = await openZip(blob(zip), max);
+  return { ...archive, names: archive.entries.map((e) => e.name), read: (i = 0, limit = 1e6) => archive.read(archive.entries[i]!, limit) };
 }
 const reason = (p: Promise<unknown>) => p.then(() => "read", (e) => { if (e instanceof Unreadable) return e.reason; throw e; });
 const TWO: File[] = [{ name: "a.txt", data: ascii("stored"), method: 0 }, { name: "folder/b.txt", data: ascii("packed ".repeat(100)) }];
@@ -95,8 +95,8 @@ describe("says why it cannot read", () => {
 test("any cut or damaged byte gives a result or a reason, never a crash", async () => {
   const zip = buildZip([...TWO, { name: "c", data: noise(300) }], { large: true });
   const everything = async (b: Uint8Array) => {
-    const file = blob(b), d = await readDirectory(file, 10);
-    for (const e of d.entries) await reason(unpack(file, e, 5000));
+    const archive = await openZip(blob(b), 10);
+    for (const e of archive.entries) await reason(archive.read(e, 5000));
   };
   for (let n = 0; n < zip.length; n++) await reason(everything(zip.subarray(0, n)));
   for (let at = 0; at < zip.length; at++) for (const value of [0, 0x7f, 0xff]) { const b = zip.slice(); b[at] = value; await reason(everything(b)); }

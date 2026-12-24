@@ -2,7 +2,7 @@ import { contentKind, extension, HEAD_BYTES, nameKind } from "./kind.ts";
 import { type Model, score, THRESHOLD } from "./model.ts";
 import { isDisguised, RUNS } from "./name.ts";
 import { features } from "./pe.ts";
-import { readDirectory, unpack, Unreadable } from "./zip.ts";
+import { openZip, Unreadable } from "./zip.ts";
 
 export interface Report {
   /** The strongest thing that was found. "nothing-found" does not mean safe: see README. */
@@ -34,8 +34,8 @@ export interface Unchecked {
 export interface ScanOptions {
   /** What the file is called. The name decides what a double click does. */
   name: string;
-  /** Called only when there is a Windows program to judge. */
-  model: () => Promise<Model>;
+  /** Called only when there is a Windows program to judge. The signal says when the time is up. */
+  model: (signal: AbortSignal) => Promise<Model>;
   /** Milliseconds after which the scan ends with what it has. */
   timeout?: number;
 }
@@ -105,17 +105,14 @@ export async function scan(file: Blob, { name, model, timeout = 30_000 }: ScanOp
     if (!program) return false;
     const vector = features(program);
     if (!vector) { skip("broken", path); return false; }
-    const loaded = await model().catch(() => null);
+    const loaded = await model(AbortSignal.timeout(Math.max(0, deadline - performance.now()))).catch(() => null);
     if (!loaded) { skip("no-model", path); return false; }
     return score(loaded, vector) > THRESHOLD;
   }
 
   async function lookInside(item: Item, path: string[]): Promise<void> {
     if (path.length > MAX_DEPTH || !item.blob && item.size > MAX_NESTED) return skip("too-large", path);
-    const archive = await attempt(path, async () => {
-      const blob = item.blob ?? new Blob([await item.read(MAX_NESTED) as Uint8Array<ArrayBuffer>]);
-      return { blob, ...await readDirectory(blob, entriesLeft) };
-    });
+    const archive = await attempt(path, async () => openZip(item.blob ?? new Blob([await item.read(MAX_NESTED) as Uint8Array<ArrayBuffer>]), entriesLeft));
     if (!archive) return;
     if (archive.broken) skip("broken", path);
     if (archive.more) skip("too-large", path);
@@ -123,7 +120,7 @@ export async function scan(file: Blob, { name, model, timeout = 30_000 }: ScanOp
     for (const entry of archive.entries) {
       if (entry.name.endsWith("/") && !entry.size) continue; // a folder
       const read = async (max: number) => {
-        const b = await unpack(archive.blob, entry, Math.min(max, bytesLeft));
+        const b = await archive.read(entry, Math.min(max, bytesLeft));
         bytesLeft -= b.length;
         if (!bytesLeft) throw new Stop("too-large", path);
         return b;
