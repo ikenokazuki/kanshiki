@@ -9,7 +9,7 @@ export interface File {
   method?: number;
   flags?: number;
   /** What the archive claims, where it differs from the truth. */
-  claims?: { size?: number; localName?: string };
+  claims?: { size?: number; localName?: string; localFlags?: number };
   extra?: Uint8Array;
 }
 
@@ -31,7 +31,7 @@ export function buildZip(files: File[], { before = 0, large = false, comment = "
   for (const { name, data = new Uint8Array(), method = 8, flags = 0, claims = {}, extra = new Uint8Array() } of files) {
     const raw = typeof name === "string" ? utf8(name) : name, localName = claims.localName === undefined ? raw : utf8(claims.localName);
     const packed = method === 8 ? new Uint8Array(deflateRawSync(data)) : data, size = claims.size ?? data.length;
-    const local = concat(record([4, 0x04034b50], [2, 20], [2, flags], [2, method], [4, 0], [4, 0], [4, packed.length], [4, size], [2, localName.length], [2, 0]), localName, packed);
+    const local = concat(record([4, 0x04034b50], [2, 20], [2, claims.localFlags ?? flags], [2, method], [4, 0], [4, 0], [4, packed.length], [4, size], [2, localName.length], [2, 0]), localName, packed);
     const all = large ? concat(record([2, 1], [2, 24], [8, size], [8, packed.length], [8, at]), extra) : extra, max = 0xffffffff;
     central.push(concat(
       record([4, 0x02014b50], [2, 20], [2, 20], [2, flags], [2, method], [4, 0], [4, 0], [4, large ? max : packed.length], [4, large ? max : size]),

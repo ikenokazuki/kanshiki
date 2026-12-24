@@ -111,3 +111,15 @@ export const WORDY: Shape = {
   }, { name: "caf\xe9", data: noise(700, 7) }],
   overlay: concat(ascii("PK\x03\x04"), noise(900, 3)),
 };
+
+/** Two sections at the same place in memory. Which of them is meant depends on what was looked up before. */
+function overlapping(): Uint8Array<ArrayBuffer> {
+  const b = buildPe({ sections: [{ name: ".a", data: noise(16) }, { name: ".b", data: noise(2048, 2) }], overlay: noise(3000, 3) }), view = new DataView(b.buffer);
+  const table = 64 + 24 + 224, directories = 88 + 96, address = view.getUint32(table + 40 + 12, true);
+  view.setUint32(table + 80 + 12, address, true);
+  [[address + 0x600, 0], [address + 0x10, 3000]].forEach(([at, size], i) => { view.setUint32(directories + 8 * (i + 2), at!, true); view.setUint32(directories + 8 * (i + 2) + 4, size!, true); });
+  return b;
+}
+
+/** Programs whose numbers are known from the code that the accuracy was measured with: fixtures/features.json. */
+export const EXAMPLES = { ORDINARY: buildPe(ORDINARY), SUSPICIOUS: buildPe(SUSPICIOUS), WORDY: buildPe(WORDY), OVERLAPPING: overlapping() };

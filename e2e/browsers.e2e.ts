@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import type { ScanFileOptions } from "../src/index.ts";
 import type { Report } from "../src/scan.ts";
-import { ascii, buildPe, concat, noise, ORDINARY, SUSPICIOUS, WORDY } from "../tests/helpers/pe.ts";
+import { ascii, concat, EXAMPLES, noise } from "../tests/helpers/pe.ts";
 import { buildZip, type File } from "../tests/helpers/zip.ts";
 
 type Options = Omit<ScanFileOptions, "signal"> & { abortAfter?: number };
 const expected = JSON.parse(readFileSync(new URL("../tests/fixtures/features.json", import.meta.url), "utf8")) as Record<string, { score: number; features: Record<string, number> }>;
-const ordinary = buildPe(ORDINARY), suspicious = buildPe(SUSPICIOUS);
+const ordinary = EXAMPLES.ORDINARY, suspicious = EXAMPLES.SUSPICIOUS;
 
 /** Scans in the page. An error comes back as its text. */
 async function scan(page: Page, data: Uint8Array, options: Options): Promise<Report & { ms: number }> {
@@ -29,13 +29,13 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("judges as measured", async ({ page }) => {
-  for (const [name, shape] of Object.entries({ ORDINARY, SUSPICIOUS, WORDY })) {
+  for (const [name, program] of Object.entries(EXAMPLES)) {
     const { features, score } = expected[name]!;
     const got = await page.evaluate(async ({ bytes, wanted }) => {
       const { numbers } = window as unknown as { numbers: typeof import("./numbers.ts") };
       const vector = numbers.features(Uint8Array.from(bytes))!, model = await numbers.unpackModel(new Uint8Array(await (await fetch("/dist/model.bin")).arrayBuffer()));
       return { features: Object.fromEntries(wanted.map((i) => [i, vector[Number(i)]!])), score: numbers.score(model, vector) };
-    }, { bytes: [...buildPe(shape)], wanted: Object.keys(features) });
+    }, { bytes: [...program], wanted: Object.keys(features) });
     expect(got).toEqual({ features, score });
   }
 });

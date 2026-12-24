@@ -63,7 +63,7 @@ describe("says why it cannot read", () => {
     for (const b of [noise(5000), new Uint8Array()]) expect(await reason(open(b))).toBe("broken");
   });
   test("encrypted entries, with their names", async () => {
-    for (const file of [{ flags: 1 }, { flags: 1 | 64 }, { flags: 8192 }, { method: 99 }]) {
+    for (const file of [{ flags: 1 }, { flags: 1 | 64 }, { flags: 8192 }, { method: 99 }, { method: 0, claims: { localFlags: 1 } }]) {
       const z = await open(buildZip([{ name: "a.pdf.exe", data: noise(100), ...file }]));
       expect(z.names).toEqual(["a.pdf.exe"]);
       expect(await reason(z.read())).toBe("encrypted");

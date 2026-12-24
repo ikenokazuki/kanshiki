@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { score, THRESHOLD, unpackModel } from "../src/model.ts";
 import { features } from "../src/pe.ts";
 import expected from "./fixtures/features.json" with { type: "json" };
-import { buildPe, ORDINARY, SUSPICIOUS, WORDY } from "./helpers/pe.ts";
+import { EXAMPLES } from "./helpers/pe.ts";
 
 const file = new Uint8Array(await Bun.file(new URL("../src/model.bin", import.meta.url)).arrayBuffer());
 const model = await unpackModel(file);
@@ -13,8 +13,8 @@ test("is the model whose accuracy was measured", () => {
 });
 
 test("gives the scores it was measured with", () => {
-  for (const [name, shape] of Object.entries({ ORDINARY, SUSPICIOUS, WORDY })) {
-    expect(score(model, features(buildPe(shape))!)).toBe(expected[name as keyof typeof expected].score);
+  for (const [name, program] of Object.entries(EXAMPLES)) {
+    expect(score(model, features(program)!)).toBe(expected[name as keyof typeof expected].score);
   }
   expect(expected.ORDINARY.score).toBeLessThan(THRESHOLD);
   expect(expected.SUSPICIOUS.score).toBeGreaterThan(THRESHOLD);
