@@ -11,10 +11,23 @@ test.each([
   ["wide blanks", "請求書\u3000\u3000\u3000\u3000\u3000\u3000\u3000.scr", "windows-program"],
   ["a character that turns the text around", "annual\u202Efdp.exe", "windows-program"],
   ["Windows ignores dots and blanks at the end", "invoice.pdf.exe. .", "windows-program"],
+  ["blanks and then something short", `invoice.pdf${" ".repeat(60)}x.exe`, "windows-program"],
+  ["a wide dot and wide letters", "invoice．ｐｄｆ.exe", "windows-program"],
+  ["marks that turn the ending to the front", "\u2067invoice.pdf\u200F.exe", "windows-program"],
+  ["two dots", "invoice.pdf..js", "other"],
+  ["a folder that is none", "invoice.pdf.js/.", "other"],
   ["a program named as a document", "invoice.pdf", "windows-program"],
   ["a Linux program named as a picture", "photo.png", "program"],
   ["a shortcut named as a text", "readme.txt", "shortcut"],
 ] as const)("%s", (_, name, content) => { expect(isDisguised(name, content)).toBe(true); });
+
+test("a character that cannot be seen does not hide a document's ending", () => {
+  for (const c of [0xa0, 0xad, 0x115f, 0x2003, 0x200b, 0x200d, 0x2060, 0x2800, 0x3000, 0x3164, 0xfe0f, 0xfeff, 0x1f, 0xe0020]) {
+    for (const [name, content] of [[`invoice.pdf${String.fromCodePoint(c)}.exe`, "windows-program"], [`invoice.p${String.fromCodePoint(c)}df.js`, "other"]] as const) {
+      expect([c.toString(16), isDisguised(name, content)]).toEqual([c.toString(16), true]);
+    }
+  }
+});
 
 test.each([
   ["an ordinary program", "setup.exe", "windows-program"],
@@ -28,6 +41,7 @@ test.each([
   ["a library under an unusual name", "module.node", "windows-program"],
   ["one blank", "My program .exe", "windows-program"],
   ["a turning character in a harmless name", "a\u202Eb.pdf", "other"],
+  ["a flag, which is made of seven characters", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}.exe", "windows-program"],
   ["an Arabic name with ordinary direction marks", "\u200Fتقرير\u200F.exe", "windows-program"],
   ["a program among the data files of another", "resources.dat", "windows-program"],
 ] as const)("not a disguise: %s", (_, name, content) => { expect(isDisguised(name, content)).toBe(false); });

@@ -44,5 +44,5 @@ test.each([
   ["report.lnk", "shortcut"], ["site.url", "shortcut"], ["find.search-ms", "shortcut"], ["app.desktop", "shortcut"],
   ["disk.iso", "disk-image"], ["disk.dmg", "disk-image"],
   ["old.tgz", "archive"], ["data.gz", "archive"],
-  ["report.pdf", "other"], ["www.example.com", "other"], ["script.py", "other"], ["README", "other"], [".js", "other"], ["", "other"],
+  ["report.pdf", "other"], ["www.example.com", "other"], ["script.py", "other"], ["README", "other"], [".js", "script"], [".bashrc", "other"], ["folder/setup.exe.", "program"], ["setup.js/.", "script"], ["", "other"],
 ] as const)("the name %j means %s", (name, kind) => { expect(nameKind(name)).toBe(kind); });

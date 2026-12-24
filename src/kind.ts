@@ -13,14 +13,17 @@ const NAMES: [Kind, string][] = [
 ];
 const BY_NAME = new Map(NAMES.flatMap(([kind, list]) => list.split(" ").map((e) => [e, kind] as const)));
 
-/** The last part of a path. Windows ignores dots and blanks at the end of a name, so they are left out. */
+/** The last part of a path. Windows ignores dots and blanks at the end of a name, and other tools a separator, so they are left out. */
 export function baseName(path: string): string {
-  return path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1).replace(/[. ]+$/, "");
+  let end = path.length;
+  while (end && ". /\\".includes(path[end - 1]!)) end--;
+  const name = path.slice(0, end);
+  return name.slice(Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1);
 }
 
 export function extension(name: string): string {
   const base = baseName(name), dot = base.lastIndexOf(".");
-  return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
+  return dot >= 0 ? base.slice(dot + 1).toLowerCase() : "";
 }
 
 export function nameKind(name: string): Kind {
