@@ -57,11 +57,11 @@ One archive holds many programs, so false alarms could add up. They do not:
 | One archive from each of 1,807 publishers that the model never saw | 6 | 0.33% (0.15 to 0.72) |
 | 66 larger archives of 30 to 150 MB, 16 of them with more than 100 programs | 0 | |
 
-None of these archives was wrongly called broken. Outside a browser, on a small server, the usual archive took a tenth of a second and the slowest 7 seconds. In 160 of the 1,873, something was beyond the limits, usually a program larger than 30 MB, and was reported as not checked.
+None of these archives was wrongly called broken. Neither was any of 1,189 other files of this format, such as Java and Python packages, nor any of the 659 Office documents in the test collection of Apache POI that are not damaged themselves. Outside a browser, on a small server, the usual archive took a tenth of a second and the slowest 4 seconds. In 160 of the 1,873, something was beyond the limits, usually a program larger than 30 MB, and was reported as not checked.
 
 ## Names
 
-The rules for disguised names raised no alarm on 37,528 names of ordinary programs, apart from one test file that really is a program called `.pdf`, and none on 2.2 million names of ordinary files.
+The rules for disguised names raised no alarm on 37,528 names of ordinary programs, apart from one test file that really is a program called `.pdf`, and none on 488,000 different names of ordinary files.
 
 ## The calculation
 
