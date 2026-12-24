@@ -3,7 +3,8 @@ import { unpackModel } from "./model.ts";
 import { type Report, scan } from "./scan.ts";
 
 export interface Job { file: Blob; name: string; timeout: number; model: string }
-export type Answer = { report: Report } | { error: string };
+/** What is known so far comes before the end, so that it is not lost if the worker has to be ended. */
+export type Answer = { report: Report; done: boolean } | { error: string };
 
 const worker = globalThis as unknown as { onmessage: (event: MessageEvent<Job>) => void; postMessage: (answer: Answer) => void };
 
@@ -14,5 +15,8 @@ worker.onmessage = async ({ data: { file, name, timeout, model } }) => {
     if (!response.ok) throw new Error(`${response.status} ${model}`);
     return unpackModel(new Uint8Array(await response.arrayBuffer()));
   };
-  try { worker.postMessage({ report: await scan(file, { name, timeout, model: (signal) => loaded ??= load(signal) }) }); } catch (e) { worker.postMessage({ error: String(e) }); }
+  try {
+    const report = await scan(file, { name, timeout, model: (signal) => loaded ??= load(signal), onProgress: (report) => worker.postMessage({ report, done: false }) });
+    worker.postMessage({ report, done: true });
+  } catch (e) { worker.postMessage({ error: String(e) }); }
 };

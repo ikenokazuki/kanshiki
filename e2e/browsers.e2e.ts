@@ -78,9 +78,18 @@ test("damaged and lying archives end with a reason", async ({ page }) => {
 
 test("a scan that hangs, is given up or cannot start does not stop the next one", async ({ page }) => {
   expect(await scan(page, ordinary, { name: "a.exe", worker: "/stuck.js", timeout: 100 })).toMatchObject({ verdict: "unchecked", unchecked: [{ reason: "timeout", path: ["a.exe"] }] });
+  expect(await scan(page, ordinary, { name: "a.pdf.exe", worker: "/half.js", timeout: 100 })).toMatchObject({ verdict: "threat", findings: [{ code: "disguised" }], unchecked: [{ reason: "timeout", path: ["a.pdf.exe"] }] });
   await expect(scan(page, ordinary, { name: "a.exe", worker: "/stuck.js", abortAfter: 200 })).rejects.toThrow("TimeoutError");
   await expect(scan(page, ordinary, { name: "a.exe", worker: "/nowhere.js" })).rejects.toThrow("The scan worker failed");
   expect(await scan(page, ordinary, { name: "a.exe" })).toMatchObject({ verdict: "caution", findings: [{ code: "program" }], unchecked: [] });
+});
+
+test("giving up takes effect at once, even while other scans come first", async ({ page }) => {
+  const first = scan(page, ordinary, { name: "a.exe", worker: "/stuck.js", timeout: 1000 }), start = performance.now();
+  await expect(scan(page, ordinary, { name: "b.exe", abortAfter: 100 })).rejects.toThrow("TimeoutError");
+  expect(performance.now() - start).toBeLessThan(2000);
+  expect(await first).toMatchObject({ unchecked: [{ reason: "timeout" }] });
+  expect(await scan(page, ordinary, { name: "c.exe" })).toMatchObject({ unchecked: [] });
 });
 
 test("is quick enough", async ({ page, browserName }) => {

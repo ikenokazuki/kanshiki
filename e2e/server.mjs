@@ -6,6 +6,7 @@ const PAGE = `<!doctype html><title>file-scan</title><script type="module" src="
 const SCRIPTS = {
   "/page.js": `import { scanFile } from "/dist/index.js"; import { describe } from "/dist/messages.js"; import * as numbers from "/numbers.js"; Object.assign(window, { scanFile, describe, numbers, ready: true });`,
   "/stuck.js": "for (;;);",
+  "/half.js": `onmessage = ({ data: { name } }) => { postMessage({ report: { verdict: "threat", findings: [{ code: "disguised", level: "threat", path: [name], count: 1 }], unchecked: [] }, done: false }); for (;;); }`,
 };
 const TYPES = { js: "text/javascript", html: "text/html" };
 let asked = [];
