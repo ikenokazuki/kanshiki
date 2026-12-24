@@ -105,7 +105,7 @@ export async function scan(file: Blob, { name, model, timeout = 30_000 }: ScanOp
     if (!program) return false;
     const vector = features(program);
     if (!vector) { skip("broken", path); return false; }
-    const loaded = await model(AbortSignal.timeout(Math.max(0, deadline - performance.now()))).catch(() => null);
+    const loaded = await model(AbortSignal.timeout(Math.max(0, Math.ceil(deadline - performance.now())))).catch(() => null);
     if (!loaded) { skip("no-model", path); return false; }
     return score(loaded, vector) > THRESHOLD;
   }

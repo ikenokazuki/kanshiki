@@ -26,8 +26,11 @@ const LINES: Record<Finding["code"] | Unchecked["reason"], Record<Language, stri
   "no-model": { en: "is a program that could not be judged, because part of the scanner did not load", ja: "検査に使うデータを読み込めず、プログラムの中身を確かめられませんでした" },
 };
 
-/** Characters that turn text around or cannot be seen are how names lie, so they are shown as a mark. */
-const visible = (name: string) => name.replace(/[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "\uFFFD");
+/** Characters that turn text around or cannot be seen are how names lie, so they are shown as a mark. A long name keeps its ending, which tells what it is. */
+function visible(name: string): string {
+  const shown = name.replace(/[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "\uFFFD");
+  return shown.length > 80 ? `${shown.slice(0, 39)}…${shown.slice(-40)}` : shown;
+}
 
 export function describe(report: Report, language: Language): Message {
   const line = ({ path, count, key }: { path: string[]; count: number; key: keyof typeof LINES }) => {

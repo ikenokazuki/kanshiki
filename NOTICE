@@ -1,0 +1,12 @@
+file-scan
+Copyright 2026 The file-scan Authors
+
+The model was trained on features published by EMBER2024
+(https://github.com/FutureComputing4AI/EMBER2024, Apache-2.0).
+
+src/pe.ts is a rewrite in TypeScript of parts of EMBER2024's feature code
+(thrember), and src/tables.json contains its list of words. How src/pe.ts reads
+damaged programs, and the names of functions that are imported by number, follow
+pefile (https://github.com/erocarrera/pefile, MIT).
+
+The licenses are in THIRD_PARTY_LICENSES.

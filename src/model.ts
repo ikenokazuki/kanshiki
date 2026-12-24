@@ -26,7 +26,7 @@ export async function unpackModel(packed: Uint8Array): Promise<Model> {
   // Shipped compressed. Some servers undo that on the way, so look instead of assuming.
   const b = packed[0] === 0x1f && packed[1] === 0x8b
     ? new Uint8Array(await new Response(new Blob([packed as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())
-    : packed.slice();
+    : new Uint8Array(packed); // not slice(), which does not copy a Buffer
   const headerLength = new DataView(b.buffer).getUint32(0, true);
   const header = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + headerLength))) as { trees: number; entries: number; thresholds: number; features: number; scale: number };
   let at = 4 + headerLength;

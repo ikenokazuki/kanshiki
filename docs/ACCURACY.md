@@ -1,0 +1,74 @@
+# How the accuracy was measured
+
+The model and its line (a score of 1.8389) were fixed first. Then each set below was measured once. Nothing was changed afterwards to improve the numbers. The tests in this repository fail if the model, the line or the calculation change.
+
+Ranges are 95% confidence intervals.
+
+## The model
+
+900 small decision trees read 881 numbers from a Windows program: its headers, sections, imports, and telling words in its text. They were trained on
+
+- the features that [EMBER2024](https://github.com/FutureComputing4AI/EMBER2024) publishes of about 207,000 malicious and harmless Windows programs that first appeared from June 23 to October 19, 2024, and
+- the same features of 21,373 ordinary programs by 19,746 publishers, released by December 2024, from GitHub releases and the catalogue of the Windows package manager. They matter: the model that EMBER2024 publishes itself raised an alarm for 22 of 136 ordinary programs.
+
+## Malware that people really received
+
+292 Windows programs that reached [MalwareBazaar](https://bazaar.abuse.ch/) between November 17 and December 23, 2026: 236 from 103 known families, at most five of each, and 56 without a family name. They were chosen by date, family and name before any of them was read, used only for this measurement, and deleted. Programs above 30 MB were left out.
+
+| | Recognized | |
+|---|---|---|
+| **All** | **153 of 292** | **52.4%** (46.7 to 58.1) |
+| .NET | 55 of 66 | 83.3% |
+| 32-bit | 43 of 94 | 45.7% |
+| 64-bit | 55 of 132 | 41.7% |
+| Without a signature | 143 of 241 | 59.3% |
+| **With a signature** | 10 of 51 | **19.6%** |
+| **Without a family name** | 15 of 56 | **26.8%** |
+
+What the model learned from is two years older than what it was measured on. Expect it to recognize less as time goes on, until it is trained again.
+
+For comparison, on the same files and the same day:
+
+| | Recognized | Alarms on 208 ordinary programs |
+|---|---|---|
+| file-scan | 52.4% | not measured on these: some were used in training |
+| [ClamAV](https://www.clamav.net/) 1.4.3, does not run in a browser. Its signatures were newer than the samples | 24.7% | 0 |
+
+## Ordinary programs
+
+Publishers were divided before training. These are from the fifth that the model never saw.
+
+| | False alarms | |
+|---|---|---|
+| All | 20 of 4,342 | 0.46% (0.30 to 0.71) |
+| from the catalogue of the Windows package manager | 0 of 752 | |
+| from GitHub releases | 20 of 3,590 | 0.56% |
+
+Many of the 20 are small tools by single developers. Very small programs without any description of themselves look suspicious to the model, too.
+
+Attack tools, cheats and piracy tools are not counted here. The model raised an alarm for 1 of 83.
+
+## Ordinary ZIP archives
+
+One archive holds many programs, so false alarms could add up. They do not:
+
+| | False alarms | |
+|---|---|---|
+| One archive from each of 1,807 publishers that the model never saw | 6 | 0.33% (0.15 to 0.72) |
+| 66 larger archives of 30 to 150 MB, 16 of them with more than 100 programs | 0 | |
+
+None of these archives was wrongly called broken. Outside a browser, on a small server, the usual archive took a tenth of a second and the slowest 7 seconds. In 160 of the 1,873, something was beyond the limits, usually a program larger than 30 MB, and was reported as not checked.
+
+## Names
+
+The rules for disguised names raised no alarm on 37,528 names of ordinary programs, apart from one test file that really is a program called `.pdf`, and none on 2.2 million names of ordinary files.
+
+## The calculation
+
+The numbers are only worth something if this code calculates them exactly like the code that was measured. It gave the same score for all 710 programs that were at hand and for 6,562 damaged copies of them. The browser tests compare every number in three browsers.
+
+## What was not measured
+
+- Real phones, and Safari itself (WebKit, on which it is built, was tested)
+- Microsoft Defender on the same files
+- Malware for other systems, and anything that is not a Windows program

@@ -24,6 +24,11 @@ test("reads the model whether or not the server has already unpacked it", async 
   expect(await unpackModel(Bun.gzipSync(file))).toEqual(model);
 });
 
+test("reads the model from a Buffer, which can be a view into something larger", async () => {
+  const shared = Buffer.concat([Buffer.alloc(12), file]).subarray(12);
+  expect(await unpackModel(shared)).toEqual(model);
+});
+
 test("refuses a file that is not a model", async () => {
   await expect(unpackModel(new TextEncoder().encode("<!doctype html><title>Not found</title>"))).rejects.toThrow();
   await expect(unpackModel(new Uint8Array())).rejects.toThrow();

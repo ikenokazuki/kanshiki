@@ -58,6 +58,13 @@ test("finds the same as elsewhere, and asks only its own server", async ({ page 
   expect(await page.evaluate((r) => (window as unknown as { describe: typeof import("../src/messages.ts").describe }).describe(r, "ja").title, report)).toContain("開かないでください");
 });
 
+test("gives the same in Node.js", async () => {
+  const { scan, unpackModel } = await import(new URL("../dist/core.js", import.meta.url).href) as typeof import("../src/core.ts");
+  const model = async () => unpackModel(readFileSync(new URL("../dist/model.bin", import.meta.url)));
+  const zip = buildZip([{ name: "a.dll", data: ordinary }, { name: "b.exe", data: suspicious }]);
+  expect(await scan(new Blob([zip]), { name: "a.zip", model })).toMatchObject({ verdict: "threat", findings: [{ code: "suspicious-program", path: ["a.zip", "b.exe"] }, { code: "program", path: ["a.zip", "a.dll"] }], unchecked: [] });
+});
+
 test("says when the model is missing", async ({ page }) => {
   expect(await scan(page, suspicious, { name: "a.exe", model: "/nowhere.bin" })).toMatchObject({ verdict: "caution", unchecked: [{ reason: "no-model" }] });
 });
