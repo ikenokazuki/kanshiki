@@ -2,7 +2,8 @@ import { baseName, extension, type Kind, nameKind } from "./kind.ts";
 
 /** Endings that make a file look like something to read, see or hear. Archives are not here: "tool.7z.exe" is how self-extracting archives are really named. */
 const DOCUMENT = new Set("pdf doc docx docm xls xlsx xlsm ppt pptx rtf jpg jpeg png gif bmp webp heic mp3 mp4 mov avi mkv wav".split(" "));
-const RUNS = new Set<Kind>(["windows-program", "program", "script", "shortcut", "disk-image"]);
+/** Kinds where a double click runs something, or opens a door to it. */
+export const RUNS: ReadonlySet<Kind> = new Set<Kind>(["windows-program", "program", "script", "shortcut", "disk-image"]);
 
 /**
  * Whether the name hides that a double click would run something. `content` is what the bytes say.

@@ -53,11 +53,11 @@ function decodeName(raw: Uint8Array): string {
 }
 
 /** Finds the directory. `moved` is how far the archive lies behind the places it states, because something was put in front of it. */
-async function locate(file: Blob): Promise<{ start: number; size: number; count: number; moved: number; ambiguous: boolean } | null> {
+async function locate(file: Blob): Promise<{ start: number; size: number; count: number; moved: number; ambiguous: boolean }> {
   const from = Math.max(0, file.size - 22 - MAX_16), tail = await read(file, from, file.size - from);
   let end = tail.b.length - 22;
   while (end >= 0 && !(tail.u32(end) === END && end + 22 + tail.u16(end + 20) <= tail.b.length)) end--;
-  if (end < 0) return null;
+  if (end < 0) throw new Unreadable("broken");
   let count = tail.u16(end + 10), size = tail.u32(end + 12), stated = tail.u32(end + 16), endsAt = from + end;
   if ((count === MAX_16 || size === MAX_32 || stated === MAX_32) && end >= 20 && tail.u32(end - 20) === LOCATOR_64) {
     for (const at of [endsAt - 20 - 56, tail.u64(end - 12)]) {
@@ -76,11 +76,9 @@ async function locate(file: Blob): Promise<{ start: number; size: number; count:
   return { start: beforeEnd ? start : stated, size, count, moved: beforeEnd ? start - stated : 0, ambiguous: beforeEnd && asStated };
 }
 
-/** Lists what the archive holds, up to `max` entries. Returns null when the file is no ZIP archive at all. */
-export async function readDirectory(file: Blob, max: number): Promise<Directory | null> {
-  const found = await locate(file);
-  if (!found) return null;
-  const d = await read(file, found.start, Math.min(found.size, MAX_DIRECTORY)), entries: Entry[] = [];
+/** Lists what the archive holds, up to `max` entries. */
+export async function readDirectory(file: Blob, max: number): Promise<Directory> {
+  const found = await locate(file), d = await read(file, found.start, Math.min(found.size, MAX_DIRECTORY)), entries: Entry[] = [];
   let broken = found.ambiguous, at = 0;
   while (at + 46 <= d.b.length && d.u32(at) === CENTRAL) {
     if (entries.length === max) return { entries, broken, more: true };
