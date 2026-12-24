@@ -65,7 +65,7 @@ The rules for disguised names raised no alarm on 37,528 names of ordinary progra
 
 ## The calculation
 
-The numbers are only worth something if this code calculates them exactly like the code that was measured. It gave the same score for all 710 programs that were at hand and for 6,562 damaged copies of them. The browser tests compare every number in three browsers.
+The numbers are only worth something if this code calculates them exactly like the code that was measured. It gave the same score for 5,298 programs from the ordinary ZIP archives above, for 710 others, and for 6,562 damaged copies. The browser tests compare every number in three browsers.
 
 ## What was not measured
 
