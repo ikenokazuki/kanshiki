@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { features } from "../src/pe.ts";
 import expected from "./fixtures/features.json" with { type: "json" };
-import { ascii, buildPe, EXAMPLES } from "./helpers/pe.ts";
+import { ascii, buildPe, concat, EXAMPLES } from "./helpers/pe.ts";
 
 describe("features", () => {
   // The fixture was computed with the code the accuracy was measured with. A difference means the published accuracy no longer holds.
@@ -16,6 +16,16 @@ describe("features", () => {
     expect(features(ascii("MZ is how this text begins, and it goes on for more than sixty-four bytes."))).toBeNull();
     expect(features(new Uint8Array())).toBeNull();
     expect(features(buildPe().subarray(0, 100))).toBeNull();
+  });
+
+  test("reads bytes that several sections share, but not without end", () => {
+    const shared = (count: number) => {
+      const b = concat(buildPe({ sections: Array.from({ length: count }, () => ({ name: "", data: new Uint8Array() })) }), new Uint8Array(100_000)), view = new DataView(b.buffer);
+      for (let i = 0; i < count; i++) { view.setUint32(64 + 24 + 224 + 40 * i + 16, 100_000, true); view.setUint32(64 + 24 + 224 + 40 * i + 20, 0x200, true); }
+      return features(b);
+    };
+    expect(shared(8)).not.toBeNull();
+    expect(shared(40)).toBeNull();
   });
 
   test("survives a program cut at any place", () => {

@@ -1,40 +1,41 @@
 /**
- * Reads ZIP archives, trusting nothing they say about themselves. Tools disagree on what a contradictory archive holds,
- * so contradictions are reported as "broken" instead of picking a side.
+ * Reads ZIP archives. Tools disagree on what a contradictory archive holds, and that is how files are hidden from scanners.
+ * So this reads whatever one of the tools might see, and marks as broken what contradicts itself.
  */
 import { extension } from "./kind.ts";
 
 export interface Entry {
-  name: string;
-  rawName: Uint8Array;
-  /** As the directory states them. */
-  size: number; packedSize: number;
-  method: number;
-  encrypted: boolean;
-  /** Where it starts in the file. */
-  at: number;
+  /** Normally one. An archive can give several, and each tool shows another. */
+  names: string[];
+  /** As stated, which can be a lie. */
+  size: number;
+  /** Contradicts itself, or is damaged. read() finds out. */
+  broken: boolean;
+  /** Unpacks the first `max` bytes, however much the archive claims or hides. */
+  read: (max: number) => Promise<Uint8Array>;
 }
 
 export interface Archive {
   entries: Entry[];
-  /** Part of the directory could not be read, or it contradicts itself. */
+  /** Contradicts itself, or is damaged. Reading the entries finds out more. */
   broken: boolean;
-  /** There are more entries than asked for. */
+  /** Not everything is listed. */
   more: boolean;
-  /** Unpacks an entry, stopping after `max` bytes, however much the archive claims or hides. */
-  read: (entry: Entry, max: number) => Promise<Uint8Array>;
 }
 
+/** What a scan may still list and unpack. All archives in it share one budget. */
+export interface Budget { entries: number; bytes: number }
+
 export class Unreadable extends Error {
-  constructor(readonly reason: "encrypted" | "unsupported" | "broken") { super(reason); }
+  constructor(readonly reason: "encrypted" | "unsupported" | "broken" | "too-large") { super(reason); }
 }
 
 const END = 0x06054b50, END_64 = 0x06064b50, LOCATOR_64 = 0x07064b50, CENTRAL = 0x02014b50, LOCAL = 0x04034b50;
-const MAX_16 = 0xffff, MAX_32 = 0xffffffff, MAX_DIRECTORY = 64 << 20;
+const MAX_16 = 0xffff, MAX_32 = 0xffffffff, MAX_DIRECTORY = 8 << 20;
 const WINDOW = 256 << 10, PIECE = 64 << 10;
 const STORED = 0, DEFLATED = 8, AES = 99;
-const ENCRYPTED = 1 << 0 | 1 << 6 | 1 << 13;
-const SIZES_64 = 0x0001, UNICODE_NAME = 0x7075;
+const ENCRYPTED = 1 << 0 | 1 << 6 | 1 << 13, SIZES_LATER = 1 << 3;
+const SIZES_64 = 0x0001, OTHER_NAME = 0x7075;
 
 class Bytes {
   private readonly view: DataView;
@@ -59,89 +60,144 @@ class Source {
     return this.window.subarray(from - this.from, from - this.from + length);
   }
   async read(from: number, length: number): Promise<Bytes> { return new Bytes(await this.bytes(from, length)); }
+  async starts(at: number, signature: number): Promise<boolean> { return at >= 0 && at + 4 <= this.size && (await this.read(at, 4)).u32(0) === signature; }
 }
 
 /** Old archives do not say how their names are written. Japanese Windows used Shift_JIS. A wrong guess still keeps the ending, which is what counts here. */
 function decodeName(raw: Uint8Array): string {
   for (const encoding of ["utf-8", "shift_jis"]) try { return new TextDecoder(encoding, { fatal: true }).decode(raw); } catch { /* try the next one */ }
-  return new TextDecoder("latin1").decode(raw);
+  return new TextDecoder("latin1").decode(raw).replaceAll("\xff", "\xa0"); // the blank of DOS
 }
 
-/** Finds the directory. `moved` is how far the archive lies behind the places it states, because something was put in front of it. */
-async function locate(file: Source): Promise<{ start: number; size: number; count: number; moved: number; ambiguous: boolean }> {
+/** The additional fields of an entry: those of its `numbers` that need 64 bits, and other names. */
+function additional<T extends number[]>(d: Bytes, from: number, end: number, numbers: T): { numbers: T; others: string[] } {
+  const others: string[] = [];
+  for (let x = from; x + 4 <= end; ) {
+    const id = d.u16(x), start = x + 4, to = start + d.u16(x + 2);
+    if (to > end) break;
+    if (id === SIZES_64) {
+      let p = start;
+      numbers.forEach((n, i) => { if (n === MAX_32 && p + 8 <= to) { numbers[i] = d.u64(p); p += 8; } });
+    } else if (id === OTHER_NAME && to > start + 5) others.push(decodeName(d.b.subarray(start + 5, to)));
+    x = to;
+  }
+  return { numbers, others };
+}
+
+interface Ending {
+  /** Where the directory may start: right before the end, where some tools look, or at the stated place. Normally these are the same. */
+  starts: number[];
+  end: number; size: number; count: number; stated: number;
+  broken: boolean;
+}
+
+async function findEnding(file: Source): Promise<Ending> {
   const from = Math.max(0, file.size - 22 - MAX_16), tail = await file.read(from, file.size - from);
-  let end = tail.b.length - 22;
-  while (end >= 0 && !(tail.u32(end) === END && end + 22 + tail.u16(end + 20) <= tail.b.length)) end--;
-  if (end < 0) throw new Unreadable("broken");
-  let count = tail.u16(end + 10), size = tail.u32(end + 12), stated = tail.u32(end + 16), endsAt = from + end;
-  if ((count === MAX_16 || size === MAX_32 || stated === MAX_32) && end >= 20 && tail.u32(end - 20) === LOCATOR_64) {
-    for (const at of [endsAt - 20 - 56, tail.u64(end - 12)]) {
-      const large = await file.read(at, 56);
-      if (large.u32(0) !== END_64) continue;
-      count = large.u64(32); size = large.u64(40); stated = large.u64(48); endsAt = at;
-      break;
-    }
+  let at = tail.b.length - 22;
+  while (at >= 0 && tail.u32(at) !== END) at--;
+  if (at < 0) throw new Unreadable("broken");
+  let broken = at + 22 + tail.u16(at + 20) > tail.b.length, end = from + at, [count, size, stated] = [tail.u16(at + 10), tail.u32(at + 12), tail.u32(at + 16)];
+  if (at >= 20 && tail.u32(at - 20) === LOCATOR_64) {
+    const near = end - 20 - 56, large = await file.starts(near, END_64) ? near : tail.u64(at - 12);
+    if (await file.starts(large, END_64)) {
+      const d = await file.read(large, 56), numbers = [d.u64(32), d.u64(40), d.u64(48)] as const;
+      broken ||= count !== MAX_16 && count !== numbers[0] || size !== MAX_32 && size !== numbers[1] || stated !== MAX_32 && stated !== numbers[2];
+      [count, size, stated] = numbers;
+      end = large;
+    } else broken = true;
   }
-  const start = endsAt - size;
-  if (!size && !count) return { start, size, count, moved: 0, ambiguous: false };
-  // Some tools look right before the end, others at the stated place.
-  const isThere = async (at: number) => at >= 0 && at + 46 <= file.size && (await file.read(at, 4)).u32(0) === CENTRAL;
-  const beforeEnd = await isThere(start), asStated = stated !== start && await isThere(stated);
-  if (!beforeEnd && !asStated) throw new Unreadable("broken");
-  return { start: beforeEnd ? start : stated, size, count, moved: beforeEnd ? start - stated : 0, ambiguous: beforeEnd && asStated };
+  const starts: number[] = [];
+  for (const start of new Set([end - size, stated])) if (start < end && await file.starts(start, CENTRAL)) starts.push(start);
+  if (!starts.length && (size || count)) throw new Unreadable("broken");
+  return { starts, end, size, count, stated, broken: broken || starts.length > 1 };
 }
 
-/** Lists what the archive holds, up to `max` entries. */
-export async function openZip(blob: Blob, max: number): Promise<Archive> {
-  const file = new Source(blob), found = await locate(file), d = await file.read(found.start, Math.min(found.size, MAX_DIRECTORY)), entries: Entry[] = [];
-  const read: Archive["read"] = (entry, length) => unpack(file, entry, length);
-  let broken = found.ambiguous, at = 0;
-  while (at + 46 <= d.b.length && d.u32(at) === CENTRAL) {
-    if (entries.length === max) return { entries, broken, more: true, read };
-    const nameEnd = at + 46 + d.u16(at + 28), extraEnd = nameEnd + d.u16(at + 30), next = extraEnd + d.u16(at + 32);
-    if (next > d.b.length) break;
-    const rawName = d.b.subarray(at + 46, nameEnd), method = d.u16(at + 10);
-    let name = decodeName(rawName), size = d.u32(at + 24), packedSize = d.u32(at + 20), place = d.u32(at + 42);
-    for (let x = nameEnd; x + 4 <= extraEnd; ) {
-      const id = d.u16(x), from = x + 4, to = from + d.u16(x + 2);
-      if (to > extraEnd) break;
-      if (id === SIZES_64) {
-        let p = from;
-        const large = (value: number) => { if (value !== MAX_32 || p + 8 > to) return value; p += 8; return d.u64(p - 8); };
-        size = large(size); packedSize = large(packedSize); place = large(place);
-      } else if (id === UNICODE_NAME && to > from + 5) {
-        const better = decodeName(d.b.subarray(from + 5, to));
-        if (extension(better) !== extension(name)) broken = true;
-        name = better;
-      }
-      x = to;
+/** Lists what the archive holds, and what an archive in front of it holds. */
+export async function openZip(blob: Blob, budget: Budget, fronts = 3): Promise<Archive> {
+  const file = new Source(blob), { starts, end, size, count, stated, broken } = await findEnding(file);
+  const out: Archive = { entries: [], broken, more: false }, places = new Set<number>();
+  for (const start of starts) {
+    const d = await file.read(start, Math.min(end - start, MAX_DIRECTORY)), moved = start === end - size ? start - stated : 0; // everything lies behind its stated place if something was put in front
+    let at = 0, seen = 0;
+    while (at + 46 <= d.b.length && d.u32(at) === CENTRAL && budget.entries) {
+      const nameEnd = at + 46 + d.u16(at + 28), extraEnd = nameEnd + d.u16(at + 30), next = extraEnd + d.u16(at + 32);
+      if (next > d.b.length) break;
+      budget.entries--; seen++;
+      const name = decodeName(d.b.subarray(at + 46, nameEnd)), method = d.u16(at + 10);
+      const { numbers: [entrySize, packedSize, place], others } = additional(d, nameEnd, extraEnd, [d.u32(at + 24), d.u32(at + 20), d.u32(at + 42)] as [number, number, number]);
+      const entry: Packed = {
+        names: [], broken: false, size: entrySize, packedSize, method, encrypted: (d.u16(at + 8) & ENCRYPTED) !== 0 || method === AES, at: place + moved,
+        read: (max) => unpack(file, entry, max, budget, out, places),
+      };
+      // Another name is there because the first could not be written well, so it is the better one to show. With another ending it is a trick.
+      for (const n of [...others.filter((o) => extension(o) === extension(name)), name, ...others]) addName(entry, n);
+      places.add(entry.at);
+      if (!(/[/\\]\.?$/.test(name) && packedSize <= 2)) out.entries.push(entry); // the rest are folders
+      at = next;
     }
-    const zero = name.indexOf("\0"); // some tools stop reading a name here, others do not
-    if (zero >= 0) { broken = true; name = name.slice(0, zero); }
-    entries.push({ name, rawName, size, packedSize, method, encrypted: (d.u16(at + 8) & ENCRYPTED) !== 0 || method === AES, at: place + found.moved });
-    at = next;
+    if (!budget.entries && at < size || end - start > MAX_DIRECTORY) out.more = true;
+    else if (at !== size || seen % 65536 !== count % 65536) out.broken = true;
   }
-  const more = found.size > MAX_DIRECTORY;
-  return { entries, broken: broken || !more && (at !== found.size || entries.length % 65536 !== found.count % 65536), more, read };
+
+  if (out.more) return out;
+
+  // Something in front can be an archive of its own, which other tools open instead of this one, or an entry that the directory hides.
+  const front = places.size ? [...places].reduce((a, b) => Math.min(a, b)) : end;
+  if (front > 0) {
+    const other = fronts ? await openZip(blob.slice(0, front), budget, fronts - 1).catch((e: unknown) => { if (e instanceof Unreadable) return null; throw e; }) : null;
+    if (other) { out.entries.push(...other.entries); out.more = other.more; }
+    if (other?.entries.length || await file.starts(0, LOCAL)) out.broken = true;
+  }
+  return out;
 }
 
-async function unpack(file: Source, entry: Entry, max: number): Promise<Uint8Array> {
-  if (entry.encrypted) throw new Unreadable("encrypted");
-  if (entry.method !== STORED && entry.method !== DEFLATED) throw new Unreadable("unsupported");
-  const local = await file.read(entry.at, 30 + entry.rawName.length);
-  if (local.u32(0) !== LOCAL || local.u16(8) !== entry.method || local.u16(26) !== entry.rawName.length || !entry.rawName.every((x, i) => x === local.b[30 + i])) throw new Unreadable("broken");
-  if (local.u16(6) & ENCRYPTED) throw new Unreadable("encrypted");
-  const from = entry.at + 30 + local.u16(26) + local.u16(28), to = from + entry.packedSize;
-  if (to > file.size) throw new Unreadable("broken");
-  if (entry.method === STORED) return file.bytes(from, Math.min(entry.packedSize, max));
+interface Packed extends Entry { packedSize: number; method: number; encrypted: boolean; at: number }
 
+function addName(entry: Entry, name: string): void {
+  if (entry.names.includes(name)) return;
+  const zero = name.indexOf("\0"); // some tools stop reading a name here, others do not
+  if (zero >= 0) entry.names.push(name.slice(0, zero));
+  entry.names.push(name);
+  if (extension(name) !== extension(entry.names[0]!)) entry.broken = true;
+}
+
+async function unpack(file: Source, entry: Packed, max: number, budget: Budget, archive: Archive, places: Set<number>): Promise<Uint8Array> {
+  const local = await file.read(entry.at, 30);
+  if (local.u32(0) !== LOCAL) throw new Unreadable("broken");
+  const flags = local.u16(6), nameLength = local.u16(26), extraLength = local.u16(28), from = entry.at + 30 + nameLength + extraLength;
+  const own = await file.read(entry.at + 30, nameLength + extraLength);
+
+  // The entry repeats what the directory says, and tools differ in which of the two they believe.
+  const { numbers: [size, packedSize], others } = additional(own, nameLength, own.b.length, [local.u32(22), local.u32(18)] as [number, number]);
+  const agrees = (here: number, there: number) => here === there || !here && (flags & SIZES_LATER) !== 0;
+  if (local.u16(8) !== entry.method || !agrees(size, entry.size) || !agrees(packedSize, entry.packedSize)) entry.broken = true;
+  entry.packedSize = Math.max(entry.packedSize, packedSize);
+  for (const n of [decodeName(own.b.subarray(0, nameLength)), ...others]) addName(entry, n);
+
+  const to = from + entry.packedSize;
+  try {
+    if (entry.encrypted || flags & ENCRYPTED) throw new Unreadable("encrypted");
+    if (entry.method !== STORED && entry.method !== DEFLATED) throw new Unreadable("unsupported");
+    const end = Math.min(to, file.size), wanted = Math.min(max, budget.bytes);
+    const b = entry.method === STORED || end === from ? await file.bytes(from, Math.min(end - from, wanted)) : await inflate(file, from, end, wanted, entry);
+    if (b.length < wanted ? b.length !== entry.size : b.length > entry.size) entry.broken = true;
+    budget.bytes -= b.length;
+    if (!budget.bytes) throw new Unreadable("too-large");
+    return b;
+  } finally {
+    // Tools that read from front to back see what follows an entry, listed or not.
+    if (!archive.more) for (const gap of flags & SIZES_LATER ? [0, 12, 16, 20, 24] : [0]) if (!places.has(to + gap) && await file.starts(to + gap, LOCAL)) archive.broken = true;
+  }
+}
+
+async function inflate(file: Source, from: number, end: number, max: number, entry: Entry): Promise<Uint8Array> {
   let at = from;
   const packed = new ReadableStream<BufferSource>({
     async pull(out) {
-      const piece = await file.bytes(at, Math.min(PIECE, to - at));
+      const piece = await file.bytes(at, Math.min(PIECE, end - at));
       at += piece.length;
       if (piece.length) out.enqueue(piece as Uint8Array<ArrayBuffer>);
-      if (at === to) out.close();
+      if (at >= end) out.close();
     },
   });
   const reader = packed.pipeThrough(new DecompressionStream("deflate-raw")).getReader(), parts: Uint8Array[] = [];
@@ -153,9 +209,12 @@ async function unpack(file: Source, entry: Entry, max: number): Promise<Uint8Arr
       parts.push(value);
       length += value.length;
     }
-  } catch (e) { throw e instanceof TypeError ? new Unreadable("broken") : e; } finally { reader.cancel().catch(() => {}); }
+  } catch (e) {
+    if (!(e instanceof TypeError || e instanceof Unreadable)) throw e;
+    entry.broken = true; // what came before the damage still counts
+  } finally { reader.cancel().catch(() => {}); }
   const out = new Uint8Array(Math.min(length, max));
-  let end = 0;
-  for (const part of parts) { out.set(part.subarray(0, out.length - end), end); end += part.length; }
+  let filled = 0;
+  for (const part of parts) { out.set(part.subarray(0, out.length - filled), filled); filled += part.length; }
   return out;
 }

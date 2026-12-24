@@ -369,7 +369,8 @@ const READ = 0x40000000, WRITE = 0x80000000, EXECUTE = 0x20000000;
 /** Returns null when the bytes are not a Windows program, or one too broken for Windows to start. */
 export function features(b: Uint8Array): Float32Array | null {
   const p = parse(b);
-  if (!p) return null;
+  // Thousands of sections that all name the same bytes would take minutes. No ordinary program comes near this.
+  if (!p || p.sections.reduce((sum, s) => sum + Math.min(s.rawSize, b.length), 0) > 16 * b.length) return null;
   const v = new Float64Array(VECTOR_LENGTH), n = b.length, { sections } = p;
   v[AT.size] = n;
   v[AT.entropy] = byteEntropy(b, 0, n);
