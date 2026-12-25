@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": false, "declaration": true, "emitDeclarationOnly": true, "rootDir": "src", "outDir": "dist" },
-  "include": ["src/index.ts", "src/core.ts", "src/messages.ts"]
+  "include": ["src/index.ts", "src/core.ts", "src/messages.ts", "src/update.ts"]
 }

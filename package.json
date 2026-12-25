@@ -18,8 +18,15 @@
       "types": "./dist/messages.d.ts",
       "default": "./dist/messages.js"
     },
+    "./update": {
+      "types": "./dist/update.d.ts",
+      "default": "./dist/update.js"
+    },
     "./worker": "./dist/worker.js",
     "./model.bin": "./dist/model.bin"
+  },
+  "bin": {
+    "file-scan-update": "./dist/cli.js"
   },
   "files": [
     "dist",

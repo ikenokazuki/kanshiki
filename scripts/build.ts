@@ -4,8 +4,9 @@ import { $ } from "bun";
 
 process.chdir(`${import.meta.dir}/..`);
 await rm("dist", { recursive: true, force: true });
-const built = await Bun.build({ entrypoints: ["index", "worker", "core", "messages"].map((name) => `src/${name}.ts`), outdir: "dist", target: "browser", minify: true });
-if (!built.success) throw new AggregateError(built.logs, "The build failed");
+const entries = (...names: string[]) => names.map((name) => `src/${name}.ts`);
+await Bun.build({ entrypoints: entries("index", "worker", "core", "messages"), outdir: "dist", target: "browser", minify: true });
+await Bun.build({ entrypoints: entries("update", "cli"), outdir: "dist", target: "node" }); // for servers, where people may want to read what fetches things
 await Bun.write("dist/model.bin", Bun.gzipSync(await Bun.file("src/model.bin").bytes(), { level: 9 }));
 await $`tsc -p tsconfig.build.json`;
 

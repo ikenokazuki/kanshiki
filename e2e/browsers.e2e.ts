@@ -1,5 +1,16 @@
+import { execFile } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { expect, type Page, test } from "@playwright/test";
+import { release } from "../scripts/release.ts";
 import type { ScanFileOptions } from "../src/index.ts";
 import type { Report } from "../src/scan.ts";
 import { ascii, concat, EXAMPLES, noise } from "../tests/helpers/pe.ts";
@@ -63,6 +74,21 @@ test("gives the same in Node.js", async () => {
   const model = async () => unpackModel(readFileSync(new URL("../dist/model.bin", import.meta.url)));
   const zip = buildZip([{ name: "a.dll", data: ordinary }, { name: "b.exe", data: suspicious }]);
   expect(await scan(new Blob([zip]), { name: "a.zip", model })).toMatchObject({ verdict: "threat", findings: [{ code: "suspicious-program", path: ["a.zip", "b.exe"] }, { code: "program", path: ["a.zip", "a.dll"] }], unchecked: [] });
+});
+
+test("the update command works in Node.js", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519"), folder = await mkdtemp(join(tmpdir(), "file-scan-")), to = join(folder, "model.bin");
+  const signed = release(readFileSync(new URL("../src/model.bin", import.meta.url)), { serial: 2, key: 1, made: "2027-01-03", privateKey });
+  const server = createServer((_, response) => { response.end(signed); }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const args = [fileURLToPath(new URL("../dist/cli.js", import.meta.url)), to, "--from", `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, "--key", publicKey.export({ format: "jwk" }).x!];
+    expect((await promisify(execFile)("node", args)).stdout).toBe("Updated to model 2, which knows malware until 2024-10-18\n");
+    expect(readFileSync(to).equals(signed.subarray(64))).toBe(true);
+  } finally {
+    server.close();
+    await rm(folder, { recursive: true });
+  }
 });
 
 test("falls back to the model that came with it, and says when there is none", async ({ page }) => {
