@@ -1,0 +1,66 @@
+# Keeping the model up to date
+
+Malware changes every week. A model that is left alone misses more and more of it. The code in this folder learns a new model from new files, checks that it is no worse than the one in use, and otherwise says why there is no new model. No one has to look at it for that.
+
+There is no malware here, and none is needed. Everything works with the numbers that [src/pe.ts](../src/pe.ts) calculates from a program. A program cannot be put together again from them.
+
+## What happens in a week
+
+`python3 follow/week.py <store> <model in use> <last day of the week> <where to put the result>`
+
+1. **Clean** ([clean.py](clean.py)). Sources of malware also contain ordinary files, and the same thing in a thousand variants. Files that the model in use finds clearly harmless are left out, and so is everything after the twentieth file of one kind. If more than 30% of a week look harmless, the whole week is left out.
+2. **Learn** ([learn.py](learn.py)). Three models of 300 decision trees that differ only by chance, averaged. The line above which a program is reported is drawn on ordinary software from publishers that the models had not seen.
+3. **Judge** ([judge.py](judge.py)). The new model is published only if all of this is true:
+
+| Judged on | Condition |
+|---|---|
+| Ordinary software from publishers that no model learned from: versions until December 2024, and newer ones | Each time 1% or less is reported, and at most half a point more than by the model in use |
+| 200 widely used programs | None is reported |
+| Malware of the last seven days, at least 100 files. It is not learned from yet | At least as much is found as by the model in use |
+| 5,000 malicious files from the end of 2024, which no model learned from | At most 5 points less are found than by the very first model |
+| Size and speed | 380 KB compressed, one second for a program of 10 MB |
+| The calculation | The library gives the same scores as the model that was learned |
+
+These conditions are not to be relaxed because of a result. All scores come from the published code in `src/` and the finished file, not from the training library.
+
+`result.json` tells what was left out, what was seen under each condition, and the reasons if there is no new model. It holds only totals. A signed release is made by [scripts/release.ts](../scripts/release.ts), and servers fetch it with [src/update.ts](../src/update.ts).
+
+## The store
+
+A folder of NumPy archives. [data.py](data.py) reads them, and refuses files whose numbers cannot be right.
+
+| File | Content |
+|---|---|
+| `base.npz` | 72,344 files of [EMBER2024](https://github.com/FutureComputing4AI/EMBER2024) from June to October 2024: 32,550 malicious, 39,794 not |
+| `fixed.npz`, `popular.npz` | The 5,000 malicious files and the 200 widely used programs from the table above |
+| `ordinary/*.npz` | Ordinary software with its publisher, product and date |
+| `malicious/*.npz` | New malicious files, one archive for each day |
+
+The publisher of ordinary software decides what it is used for. Four fifths of the publishers are learned from. The software of the others only judges models. A fifth of that does not even do that: it shows whether the conditions still protect software that they do not look at.
+
+## Where the settings come from
+
+EMBER2024 has files from every week of a year, so the past can be played again: learn from the first three months, add what came later, and see how much is found of the malware after that. False alarms are the same in every row (0.3 to 1.0%, averaged), on software of other publishers. The rule for choosing was written down before the first run: the best result wins, but less old data, a smaller weight and a shorter time win if the difference is within one point, because such differences are chance.
+
+| Old data | New malicious files | Weight | Found, Sep-Oct 2024 | Found, June 2024 |
+|---|---|---|---|---|
+| a third | none | | 69.2% | 70.7% |
+| a third | 1,000 from the last 13 weeks | half | 71.1% | 72.7% |
+| a third | 2,000 from the last 13 weeks | half | 71.8% | 72.9% |
+| **a third** | **3,000 from the last 13 weeks** | **half** | **73.1%** | **73.4%** |
+| a third | 3,000 from the last 13 weeks | the same | 73.8% | 74.2% |
+| a third | 10,000 from the last 13 weeks | half | 73.8% | 74.4% |
+| a third | 10,000 from the last 13 weeks | the same | 74.8% | 73.9% |
+| a third | 9,000 from all weeks since | half | 71.9% | 74.5% |
+| all | none | | 68.3% | 69.7% |
+| all | 3,000 from the last 13 weeks | half | 73.1% | 72.9% |
+| all | 3,000 from the last 13 weeks | the same | 73.3% | 74.1% |
+
+"Weight" is that of all new malicious files together, compared with the old ones. New ordinary software was added in every row but matters: without it, new malicious files brought nothing, because more new ordinary software was reported as well.
+
+## Tests
+
+```bash
+pip install -r follow/requirements.txt   # and Bun, for the scores
+bun run test:follow
+```

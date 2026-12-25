@@ -37,6 +37,7 @@
   "scripts": {
     "build": "bun run scripts/build.ts",
     "test": "bun test tests/",
+    "test:follow": "python3 -m unittest discover follow",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "typecheck": "tsc --noEmit",
     "pretest:e2e": "bun run build && bun build e2e/numbers.ts --outdir test-results/built --target browser"

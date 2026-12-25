@@ -45,7 +45,7 @@ class Decide(unittest.TestCase):
     def test_says_what_it_saw(self):
         checks = decide(NEW, CURRENT, **REST)
         self.assertEqual(checks["older software"][1], "1.00% reported of 2000, 0.60% by the model in use")
-        self.assertEqual(checks["malware of 2024"][1], "68.8% found of 5000, 73.8% by the first model")
+        self.assertEqual(checks["malware of 2024"][1], "68.80% found of 5000, 73.80% by the first model")
 
 
 if __name__ == "__main__":
