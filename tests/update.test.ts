@@ -15,7 +15,7 @@ const usual = pair(), spare = pair(), stranger = pair(), keys = [usual.x, spare.
 const bundled = await Bun.file(new URL("../src/model.bin", import.meta.url)).bytes();
 const make = (serial: number, changes: Partial<Parameters<typeof release>[1]> = {}) => release(bundled, { serial, key: 1, made: "2027-01-03", privateKey: usual.privateKey, ...changes });
 
-let answer: () => Response;
+let answer: () => Response | Promise<Response>;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => answer() });
 const offer = (file: Uint8Array) => { answer = () => new Response(file as Uint8Array<ArrayBuffer>); };
 const root = await mkdtemp(join(tmpdir(), "file-scan-"));
@@ -54,7 +54,7 @@ test("refuses everything else, and leaves the model as it is", async () => {
   await update();
   const before = await readFile(to), good = make(6), flipped = (at: number) => { const b = Buffer.from(good); b[at]! ^= 1; return b; };
   let megabytes = 0;
-  const refused: Record<string, Uint8Array | (() => Response)> = {
+  const refused: Record<string, Uint8Array | typeof answer> = {
     "a changed signature": flipped(10), "a changed model": flipped(good.length - 9), "a changed header": flipped(80),
     "half of it": good.subarray(0, good.length >> 1), "one byte less": good.subarray(0, -1), "one byte more": Buffer.concat([good, Buffer.alloc(1)]), "only a signature": good.subarray(0, 64), "nothing": new Uint8Array(),
     "an older model": make(4), "a stranger's model": make(6, { privateKey: stranger.privateKey }), "a model of another kind": make(6, { format: 2 as never }),
@@ -76,10 +76,46 @@ test("refuses everything else, and leaves the model as it is", async () => {
   expect(await update()).toMatchObject({ updated: true, serial: 6 });
 });
 
-test("does not go back behind the model that came with this version", async () => {
-  offer(make(0));
-  expect(await update()).toMatchObject({ updated: false, serial: 1, problem: expect.stringContaining("older") });
-  expect(await readdir(folder)).toEqual([]);
+test("the model that came with this version takes the place of an older one, or of none", async () => {
+  for (const [offered, problem] of [[make(0), "older"], [new Uint8Array(9), "signature"]] as const) for (const there of [undefined, make(0).subarray(64), new Uint8Array(100)]) {
+    offer(offered);
+    await (there ? writeFile(to, there) : rm(to, { force: true }));
+    expect(await update()).toEqual({ updated: true, serial: 1, knowsUntil: "2024-10-18", problem: expect.stringContaining(problem) });
+    expect((await readFile(to)).equals(bundled)).toBeTrue();
+    expect(await update()).toMatchObject({ updated: false, serial: 1, problem: expect.stringContaining(problem) });
+  }
+  expect(await readdir(folder)).toEqual(["model.bin"]);
+});
+
+test("a slow download does not replace what came in the meantime", async () => {
+  for (const [slow, quick] of [[make(5), make(6)], [make(1e12), make(7, { key: 2, privateKey: spare.privateKey })]] as const) {
+    const end = Promise.withResolvers<void>();
+    answer = async () => { await end.promise; return new Response(slow as Uint8Array<ArrayBuffer>); };
+    const first = update();
+    await Bun.sleep(20);
+    offer(quick);
+    expect(await update()).toMatchObject({ updated: true });
+    end.resolve();
+    expect(await first).toMatchObject({ updated: false, problem: expect.stringContaining("older") });
+    expect((await readFile(to)).equals(quick.subarray(64))).toBeTrue();
+  }
+});
+
+test("does without the model that came with it, which a server built into one file has left behind", async () => {
+  const built = await Bun.build({ entrypoints: [new URL("../src/update.ts", import.meta.url).pathname], target: "node", outdir: join(folder, "built") });
+  const { updateModel: update } = await import(built.outputs[0]!.path) as typeof import("../src/update.ts");
+  offer(new Uint8Array(9));
+  expect(await update({ to, from: server.url, keys })).toEqual({ updated: false, problem: expect.stringContaining("signature") });
+  offer(make(2));
+  expect(await update({ to, from: server.url, keys })).toEqual({ updated: true, serial: 2, knowsUntil: "2024-10-18" });
+  offer(new Uint8Array(9));
+  expect(await update({ to, from: server.url, keys })).toMatchObject({ updated: false, serial: 2, problem: expect.any(String) });
+});
+
+test("a mistake in the spare key is noticed before that key is needed", async () => {
+  offer(make(2));
+  for (const mistake of [spare.x.slice(1), `${spare.x}A`, ""]) expect(await update({ keys: [usual.x, mistake] })).toMatchObject({ serial: 1, problem: "Key 2 is not an Ed25519 public key" });
+  expect(await update()).toMatchObject({ updated: true, serial: 2 });
 });
 
 test("the spare key ends the usual one, whatever a thief has signed with it", async () => {
@@ -112,6 +148,8 @@ test("gives a reason when it cannot write, and leaves nothing behind", async () 
   expect(await update({ to: join(folder, "nowhere", "model.bin") })).toMatchObject({ updated: false, serial: 1, problem: expect.stringContaining("ENOENT") });
   expect(await update({ to: folder })).toMatchObject({ updated: false, problem: expect.any(String) });
   expect(await readdir(folder)).toEqual([]);
+  offer(make(0));
+  expect(await update({ to: join(folder, "nowhere", "model.bin") })).toMatchObject({ updated: false, serial: 1, problem: expect.stringContaining("older") });
   expect((await readdir(root)).filter((name) => !name.startsWith("site-"))).toEqual([]);
   expect((await readdir(root)).filter((name) => name.includes("."))).toEqual([]);
 });
@@ -144,11 +182,15 @@ test("works as a command", async () => {
     const p = Bun.spawn([process.execPath, new URL("../src/cli.ts", import.meta.url).pathname, ...args], { stdout: "pipe", stderr: "pipe" });
     return { said: await new Response(p.stdout).text(), complained: await new Response(p.stderr).text(), code: await p.exited };
   };
-  const args = [to, "--from", server.url.href, "--key", usual.x, "--key", spare.x];
-  offer(make(2));
+  let dashed = pair();
+  while (!dashed.x.startsWith("-")) dashed = pair(); // one key in 64, and options begin like this, too
+  const args = [to, "--from", server.url.href, `--key=${dashed.x}`, `--key=${spare.x}`], good = make(2, { privateKey: dashed.privateKey });
+  offer(good);
   expect(await run(...args)).toEqual({ said: "Updated to model 2, which knows malware until 2024-10-18\n", complained: "", code: 0 });
   expect(await run(...args)).toEqual({ said: "Up to date with model 2, which knows malware until 2024-10-18\n", complained: "", code: 0 });
   offer(new Uint8Array(100));
   expect(await run(...args)).toMatchObject({ said: "", complained: expect.stringMatching(/^Still model 2, which knows malware until 2024-10-18\. .+\n$/), code: 1 });
-  expect(await run(to)).toMatchObject({ said: "", complained: expect.stringContaining("file-scan-update <file>"), code: 2 });
+  await rm(to);
+  expect(await run(...args)).toMatchObject({ said: "Updated to model 1, which knows malware until 2024-10-18\n", complained: expect.stringMatching(/signature.+\n$/), code: 1 });
+  expect(await run(to)).toMatchObject({ said: "", complained: expect.stringContaining("--key=<public key>"), code: 2 });
 });
