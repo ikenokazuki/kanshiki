@@ -1,0 +1,100 @@
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+import data
+import fake
+import model
+
+BUNDLED = (Path(__file__).parent.parent / "src/model.bin").read_bytes()
+
+
+class Numbers(unittest.TestCase):
+    def test_steps_keep_what_a_model_sees(self):
+        r, x = np.random.default_rng(1), fake.numbers(500, 1)
+        for column, edges in zip(data.COLUMNS, data.EDGES):  # on an edge, just beside it, and far outside
+            on = r.choice(edges, 500)
+            x[:, column] = np.choose(r.integers(0, 5, 500), [on, np.nextafter(on, np.float32(np.inf)), np.nextafter(on, np.float32(-np.inf)), on * 1000, -on - 1])
+        again = data.to_numbers(data.to_steps(x))
+        self.assertTrue((data.to_steps(again) == data.to_steps(x)).all())
+        scores = model.score(BUNDLED, x)
+        self.assertGreater(len(set(scores)), 400)
+        self.assertTrue((model.score(BUNDLED, again) == scores).all())
+
+
+class Files(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.path = self.folder / "2027-01-03.npz"
+
+    def test_reads_what_was_stored(self):
+        x = fake.numbers(20, 1)
+        fake.save(self.path, x, day=np.arange(20), left_out=3)
+        file = data.load(self.path)
+        self.assertTrue((file["steps"] == data.to_steps(x)).all())
+        self.assertEqual((int(file["left_out"]), file["day"].tolist()), (3, list(range(20))))
+
+    def test_refuses_numbers_that_cannot_be_right(self):
+        x = fake.numbers(20, 1)
+        def broken(change):
+            y = x.copy()
+            change(y)
+            return y
+        cases = {
+            "shifted by one": np.roll(x, 1, axis=1), "shifted after the size": np.concatenate([x[:, :1], np.roll(x[:, 1:], 1, axis=1)], axis=1), "all zero": np.zeros_like(x),
+            "not a number": broken(lambda y: y.__setitem__((3, 700), np.nan)), "infinite": broken(lambda y: y.__setitem__((3, 700), np.inf)),
+            "too narrow": x[:, :-1], "a list": x[0], "other type": x.astype(np.float64),
+        }
+        for what, y in cases.items():
+            with self.subTest(what):
+                np.savez_compressed(self.path, format=1, x=y, size=x[:, 0].astype(np.int64), day=np.arange(20))
+                self.assertRaises(data.Broken, data.load, self.path)
+
+    def test_refuses_files_that_cannot_be_right(self):
+        x = fake.numbers(20, 1)
+        fake.save(self.path, x, day=np.arange(20))
+        good = self.path.read_bytes()
+        for what, content in {"cut": good[:len(good) // 2], "empty": b"", "a page": b"<!doctype html>", "changed": good[:5000] + bytes(100) + good[5100:]}.items():
+            with self.subTest(what):
+                self.path.write_bytes(content)
+                self.assertRaises(data.Broken, data.load, self.path)
+        for what, arrays in {
+            "other format": dict(format=2, x=x, size=x[:, 0], day=np.arange(20)), "no format": dict(x=x, size=x[:, 0], day=np.arange(20)),
+            "fewer days": dict(format=1, x=x, size=x[:, 0], day=np.arange(19)), "no sizes": dict(format=1, x=x, day=np.arange(20)),
+            "objects": dict(format=1, x=x, size=x[:, 0], day=np.array([{}] * 20)),
+        }.items():
+            with self.subTest(what):
+                np.savez_compressed(self.path, **arrays)
+                self.assertRaises(data.Broken, data.load, self.path)
+
+
+class Groups(unittest.TestCase):
+    def test_a_publisher_is_always_in_the_same_group(self):
+        for a, b in (("Foo, Inc.", "foo inc"), ("Mozilla", "MOZILLA"), ("J.R. Soft", "jrsoft")):
+            self.assertEqual(data.group(a), data.group(b))
+
+    def test_shares(self):
+        n = Counter(data.group(f"publisher {i}") for i in range(20_000))
+        for name, share in {"learn": .8, "gate": .16, "watch": .04}.items():
+            self.assertAlmostEqual(n[name] / 20_000, share, delta=.01)
+
+    def test_publishers_without_latin_letters_are_not_all_one(self):
+        self.assertGreater(len({data.group(name) for name in ("株式会社あ", "株式会社い", "有限会社う", "合同会社え", "Ё", "é", "ü", "漢字", "かな", "カナ", "ひら", "がな")}), 1)
+
+    def test_folds_keep_one_product_together_whoever_publishes_it(self):
+        owner = ["a", "b", "c", "d", "A.", "e"] + [f"p{i}" for i in range(400)]
+        product = ["Same Tool", "same-tool", "other", "installer", "another", "installer"] + [f"product {i}" for i in range(400)]
+        fold = data.folds(owner, product)
+        self.assertEqual(fold[0], fold[1])  # the same product
+        self.assertEqual(fold[0], fold[4])  # the same publisher
+        self.assertTrue(all(80 < n < 120 for n in Counter(fold[6:].tolist()).values()))
+        # "installer" says nothing about a product
+        pairs = [data.folds([f"x{i}", f"y{i}"], ["installer", "installer"]) for i in range(40)]
+        self.assertTrue(any(a != b for a, b in pairs))
+
+
+if __name__ == "__main__":
+    unittest.main()
