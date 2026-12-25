@@ -10,7 +10,7 @@ LENGTH = 2568  # numbers per program, as src/pe.ts calculates them
 SIZE, ENTROPY, SECTIONS, IMPORTS = 0, 1, slice(770, 994), slice(994, 2276)
 
 _table = np.load(Path(__file__).with_name("columns.npz"))
-COLUMNS = _table["columns"]  # the 900 numbers that the model learns
+COLUMNS = _table["columns"]  # the 900 numbers that the model learns. Only what src/pe.ts calculates: it leaves the rest zero, but some older files of the store have it, so a model would learn their age.
 EDGES = np.split(_table["edges"], np.cumsum(_table["steps"].astype(int))[:-1])  # between them, it sees no difference
 
 
@@ -47,7 +47,7 @@ def load(path, *needed):
             x, size = content["x"], content["size"]
             if x.dtype != np.float32 or x.ndim != 2 or x.shape[1] != LENGTH or not np.isfinite(x).all():
                 raise ValueError("not the numbers of programs")
-            if not _in_place(x, size).all():
+            if not in_place(x, size).all():
                 raise ValueError("the numbers are not where they belong")
             content |= {"steps": to_steps(x), "family": family(x)}
         for name in {"day", "left_out"} & content.keys():
@@ -60,7 +60,7 @@ def load(path, *needed):
         raise Broken(f"{Path(path).name}: {e}") from e
 
 
-def _in_place(x, size):
+def in_place(x, size):
     """Whether the numbers of each program fit together as src/pe.ts calculates them. Every part has a relation that breaks when the part moves.
 
     Without this, the model would learn how the numbers of malware are damaged. It would find all the damaged files of the week to judge by, and be published."""

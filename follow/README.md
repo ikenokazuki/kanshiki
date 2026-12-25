@@ -38,6 +38,19 @@ A folder of NumPy archives. [data.py](data.py) reads them, and refuses files who
 
 The publisher of ordinary software decides what it is used for. Four fifths of the publishers are learned from. The software of the others only judges models. A fifth of that does not even do that: it shows whether the conditions still protect software that they do not look at.
 
+## New ordinary software
+
+New malicious files alone do not make a model better. It has to see new ordinary software as well, or it reports more of that, too.
+
+`python3 follow/winget.py <store> <last day of the week>` adds what was registered with [winget](https://github.com/microsoft/winget-pkgs), the public catalogue of Microsoft, in seven days. The first two weeks brought 335 and 250 programs. After three months, we expect about 100 a week, because of the first rule. It needs [Podman](https://podman.io), curl, and [`gh`](https://cli.github.com) with access to GitHub.
+
+- **A product once in 13 weeks, and three products of one publisher a week.** Of the 5,000 registrations of a week, a hundred can be versions of one product. Without this rule they would fill the store.
+- **Only what the library would judge:** programs of up to 30 MB. From a ZIP archive, which can have 60 MB, the largest program and the largest library.
+- **The file that was registered,** by its SHA-256, and only if the catalogue still has it. What takes longer than a minute to download is left out.
+- **No attack tools, game cheats or piracy tools.** They are made of the same parts as malware. [attack.py](attack.py) goes by what their makers say about them, never by a score: leaving out what a model reports would hide its false alarms.
+
+No program is run or written to the disk. Each file goes from memory into a container of its own, which has no network, no place to write to and one minute ([box.py](box.py)). Numbers, a name and a hash come out, and nothing of that is believed before it is checked.
+
 ## Does it work?
 
 We played 2024 again: a first model from three months of files, then ten times four weeks through `week.py`, which saw only what had arrived by then. Afterwards, both the first model, left alone, and the one in use judged 12,356 malicious files of the next four weeks.
@@ -85,6 +98,6 @@ So 1,000 new files already help. With fewer, which we did not try, nothing is le
 ## Tests
 
 ```bash
-pip install -r follow/requirements.txt   # and Bun, for the scores
+pip install -r follow/requirements.txt   # and Bun, for the scores, and Podman, for the container
 bun run test:follow
 ```
