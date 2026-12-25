@@ -32,10 +32,10 @@ class Files(unittest.TestCase):
 
     def test_reads_what_was_stored(self):
         x = fake.numbers(20, 1)
-        fake.save(self.path, x, day=np.arange(20), left_out=3)
-        file = data.load(self.path)
+        fake.save(self.path, x, day=np.arange(20), left_out=np.array([3, 3, 5]))
+        file = data.load(self.path, "x", "day", "left_out")
         self.assertTrue((file["steps"] == data.to_steps(x)).all())
-        self.assertEqual((int(file["left_out"]), file["day"].tolist()), (3, list(range(20))))
+        self.assertEqual((file["left_out"].tolist(), file["day"].tolist()), ([3, 3, 5], list(range(20))))
 
     def test_refuses_numbers_that_cannot_be_right(self):
         x = fake.numbers(20, 1)
@@ -53,6 +53,28 @@ class Files(unittest.TestCase):
                 np.savez_compressed(self.path, format=1, x=y, size=x[:, 0].astype(np.int64), day=np.arange(20))
                 self.assertRaises(data.Broken, data.load, self.path)
 
+    def test_refuses_numbers_of_which_one_part_has_moved(self):
+        # Such files look like programs. A model learned from them would be published, because the files to judge it by have moved, too.
+        x = fake.numbers(20, 1)
+        for part, (start, end) in {"text": (519, 696), "header": (696, 770), "sections": (770, 994), "imports": (994, 2276), "all but size and entropy": (2, data.LENGTH)}.items():
+            for by in (1, -1):
+                with self.subTest(part, by=by):
+                    y = x.copy()
+                    y[:, start:end] = np.roll(x[:, start:end], by, axis=1)
+                    fake.save(self.path, y)
+                    self.assertRaisesRegex(data.Broken, "not where they belong", data.load, self.path)
+
+    def test_refuses_a_file_in_which_one_number_does_not_fit_the_others(self):
+        x = fake.numbers(20, 1)
+        size = x[:, 0].astype(np.int64)
+        x[:, 991:993] = 0  # nothing after the last section. Then only the size itself can tell that it is wrong.
+        for column, value in {0: 1, 1: 0, 519: 1, 521: 1, 753: 0, 991: 5, 994: 1, 995: 1, 1000: 7, 1300: 7}.items() | {(1, 8.01)}:
+            with self.subTest(column=column, value=value):
+                y = x.copy()
+                y[7, column] = value
+                np.savez(self.path, format=1, x=y, size=size)
+                self.assertRaisesRegex(data.Broken, "not where they belong", data.load, self.path)
+
     def test_refuses_files_that_cannot_be_right(self):
         x = fake.numbers(20, 1)
         fake.save(self.path, x, day=np.arange(20))
@@ -62,6 +84,8 @@ class Files(unittest.TestCase):
                 self.path.write_bytes(content)
                 self.assertRaises(data.Broken, data.load, self.path)
         for what, arrays in {
+            "one day": dict(format=1, x=x, size=x[:, 0], day=20_000), "days in words": dict(format=1, x=x, size=x[:, 0], day=np.array(["2027-01-03"] * 20)),
+            "a number of files left out": dict(format=1, x=x, size=x[:, 0], day=np.arange(20), left_out=3),
             "other format": dict(format=2, x=x, size=x[:, 0], day=np.arange(20)), "no format": dict(x=x, size=x[:, 0], day=np.arange(20)),
             "fewer days": dict(format=1, x=x, size=x[:, 0], day=np.arange(19)), "no sizes": dict(format=1, x=x, day=np.arange(20)),
             "objects": dict(format=1, x=x, size=x[:, 0], day=np.array([{}] * 20)),
@@ -70,12 +94,19 @@ class Files(unittest.TestCase):
                 np.savez_compressed(self.path, **arrays)
                 self.assertRaises(data.Broken, data.load, self.path)
 
+    def test_refuses_files_without_what_is_needed(self):
+        fake.save(self.path, fake.numbers(20, 1), day=np.arange(20))
+        data.load(self.path, "x", "day")
+        self.assertRaisesRegex(data.Broken, "2027-01-03.npz: no left_out", data.load, self.path, "x", "day", "left_out")
+
 
 class Store(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ("base", "fixed", "popular"):
-            fake.save(self.folder / f"{name}.npz", fake.numbers(3, 1))
+        steps = data.to_steps(fake.numbers(3, 1))
+        np.savez(self.folder / "base.npz", format=1, steps=steps, malicious=np.array([True, False, True]), weight=np.ones(3), day=np.arange(3))
+        np.savez(self.folder / "fixed.npz", format=1, steps=steps, first=.7)
+        fake.save(self.folder / "popular.npz", fake.numbers(3, 1))
         self.learn, self.gate = (next(name for i in range(99) if data.group(name := f"publisher {i}") == group) for group in ("learn", "gate"))
 
     def add(self, file, *rows):
@@ -94,18 +125,21 @@ class Store(unittest.TestCase):
 
     def test_only_a_bad_day_of_malware_can_be_left_out(self):
         self.add("a", (self.learn, "a", "1", True))
-        fake.save(self.folder / "malicious/1.npz", fake.numbers(4, 3), day=np.array([20_000, 20_001, 20_003, 20_002]), left_out=7)
-        fake.save(self.folder / "malicious/2.npz", fake.numbers(0, 3), day=np.zeros(0, int), left_out=5)
+        fake.save(self.folder / "malicious/1.npz", fake.numbers(4, 3), day=np.array([20_000, 20_001, 20_003, 20_002]), left_out=np.array([20_003, 20_001]))
+        fake.save(self.folder / "malicious/2.npz", fake.numbers(0, 3), day=np.zeros(0, int), left_out=np.full(5, 20_004))  # a day of nothing but ordinary software
         (self.folder / "malicious/3.npz").write_bytes(b"nothing")
+        fake.save(self.folder / "malicious/4.npz", fake.numbers(4, 3), left_out=np.zeros(0, int))
+        fake.save(self.folder / "malicious/5.npz", fake.numbers(4, 3), day=np.full(4, 20_005))
         store = data.read(self.folder)
-        self.assertEqual((store["malicious"]["day"].tolist(), store["left_out"], len(store["notes"])), ([20_000, 20_001, 20_003, 20_002], [(20_003, 7)], 1))
+        self.assertEqual((store["malicious"]["day"].tolist(), store["left_out"].tolist()), ([20_000, 20_001, 20_003, 20_002], [20_003, 20_001] + [20_004] * 5))
+        self.assertEqual([note[:17] for note in store["notes"]], ["left out: 3.npz: ", "left out: 4.npz: ", "left out: 5.npz: "])
         (self.folder / "ordinary/a.npz").write_bytes(b"nothing")
         self.assertRaises(data.Broken, data.read, self.folder)
 
     def test_a_store_without_malware(self):
         self.add("a", (self.learn, "a", "1", True))
         store = data.read(self.folder)
-        self.assertEqual((len(store["malicious"]["steps"]), store["left_out"], store["notes"]), (0, [], []))
+        self.assertEqual((len(store["malicious"]["steps"]), len(store["left_out"]), store["notes"]), (0, 0, []))
 
 
 class Groups(unittest.TestCase):

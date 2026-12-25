@@ -8,7 +8,7 @@ import numpy as np
 import data
 import model
 
-FEWEST = 100  # malicious files of the week to compare the models on
+FEWEST = 100  # programs of each kind to judge by. A share of fewer says nothing.
 LARGEST = 380_000  # bytes, compressed. The code takes the other 20 KB of what README.md promises.
 
 
@@ -36,16 +36,19 @@ def decide(new, current, first, size, seconds, difference, rounding):
     def share(flags):
         return f"{100 * np.mean(flags):.2f}%" if len(flags) else "nothing"
 
+    def number(flags):
+        return f"{len(flags)}" if len(flags) >= FEWEST else f"{len(flags)}, which are too few"
+
     checks = {}
     for name in ("older software", "newer software"):
         n, alarms, before = len(new[name]), int(new[name].sum()), int(current[name].sum())
-        checks[name] = n > 0 and 100 * alarms <= n and 1000 * alarms <= 1000 * before + 5 * n, f"{share(new[name])} reported of {n}, {share(current[name])} by the model in use"
+        checks[name] = n >= FEWEST and 100 * alarms <= n and 1000 * alarms <= 1000 * before + 5 * n, f"{share(new[name])} reported of {number(new[name])}, {share(current[name])} by the model in use"
     popular, week, old = new["popular software"], new["this week's malware"], new["malware of 2024"]
-    checks["popular software"] = len(popular) > 0 and not popular.any(), f"{share(popular)} reported of {len(popular)}"
+    checks["popular software"] = len(popular) >= FEWEST and not popular.any(), f"{share(popular)} reported of {number(popular)}"
     before = current["this week's malware"]
-    checks["this week's malware"] = len(week) >= FEWEST and int(week.sum()) >= int(before.sum()), f"{share(week)} found of {len(week)}, {share(before)} by the model in use"
+    checks["this week's malware"] = len(week) >= FEWEST and int(week.sum()) >= int(before.sum()), f"{share(week)} found of {number(week)}, {share(before)} by the model in use"
     # Compared with the very first model: compared with the last one, a small loss every week would never be noticed.
-    checks["malware of 2024"] = len(old) > 0 and np.mean(old) >= first - .05 - 1e-9, f"{share(old)} found of {len(old)}, {100 * first:.2f}% by the first model"
+    checks["malware of 2024"] = len(old) >= FEWEST and np.mean(old) >= first - .05 - 1e-9, f"{share(old)} found of {number(old)}, {100 * first:.2f}% by the first model"
     checks["size"] = size <= LARGEST, f"{size / 1000:.0f} KB"
     checks["speed"] = seconds <= 1, f"{seconds:.2f} seconds for a program of 10 MB"
     checks["same calculation"] = difference <= rounding, f"scores differ by up to {difference:.1g}, and rounding explains {rounding:.1g}"

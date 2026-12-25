@@ -28,7 +28,7 @@ def run(folder, current, until, days=7, weeks=WEEKS, least=LEAST, least_ordinary
     fit, counts = np.zeros(len(age), bool), []
     for week in range(weeks + 1):
         rows = np.flatnonzero(age == week)
-        fit[rows], count = clean(files["family"][rows], scores[rows], sum(n for day, n in store["left_out"] if (until - day) // days == week), judging=week == 0)
+        fit[rows], count = clean(files["family"][rows], scores[rows], int(((until - store["left_out"]) // days == week).sum()), judging=week == 0)
         counts.append(count)
     learned, judged = ({name: a[fit & which] for name, a in files.items()} for which in (age > 0, age == 0))
     result = {"until": str(np.datetime64(until, "D")), "published": False, "reasons": [], "checks": {}, "watch": {}, "model": None, "notes": store["notes"], "weeks": counts}
@@ -64,12 +64,14 @@ if __name__ == "__main__":
     parser.add_argument("store")
     parser.add_argument("current", type=Path)
     parser.add_argument("until", type=lambda day: int(np.datetime64(day, "D").astype(int)))
-    parser.add_argument("out", type=Path)
+    parser.add_argument("out", type=Path, help="a folder that does not exist yet")
     parser.add_argument("--least", type=int, default=LEAST)
     parser.add_argument("--threads", type=int, default=0)
     options = parser.parse_args()
+    if options.out.exists():
+        parser.error(f"{options.out} exists already. The model of another week in it could be taken for this week's")
     result = run(options.store, options.current.read_bytes(), options.until, least=options.least, threads=options.threads)
-    options.out.mkdir(parents=True, exist_ok=True)
+    options.out.mkdir(parents=True)
     if (file := result.pop("model")) is not None:
         (options.out / "model.bin").write_bytes(file)
     text = json.dumps(result, indent=1)

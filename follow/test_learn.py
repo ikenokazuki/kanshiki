@@ -21,7 +21,7 @@ def ordinary(n, seed, publishers=80):
 
 def base(n):
     a, b = programs(n, 1, True), programs(n, 2)
-    return {"steps": np.concatenate([a["steps"], b["steps"]]), "day": np.r_[a["day"], b["day"]], "malicious": np.arange(2 * n) < n, "weight": np.ones(2 * n)}
+    return {"steps": np.concatenate([a["steps"], b["steps"]]), "day": np.r_[a["day"], b["day"] + 50], "malicious": np.arange(2 * n) < n, "weight": np.ones(2 * n)}
 
 
 SMALL = dict(trees=20, copies=2, least=100)
@@ -38,6 +38,9 @@ class Learn(unittest.TestCase):
         found, alarms = (np.mean(model.score(self.learned.file, fake.numbers(1000, seed, malicious)) > line) for seed, malicious in ((5, True), (6, False)))
         self.assertGreater(found, .8)
         self.assertLess(alarms, .02)
+
+    def test_ordinary_files_say_nothing_about_what_malware_it_knows(self):
+        self.assertEqual(model.header(self.learned.file)["knowsUntil"], str(np.datetime64(DAY - 100, "D")))
 
     def test_the_library_gives_the_same_scores(self):
         x, header = fake.numbers(500, 7), model.header(self.learned.file)

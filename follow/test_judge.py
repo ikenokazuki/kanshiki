@@ -38,8 +38,10 @@ class Decide(unittest.TestCase):
 
     def test_nothing_to_judge_with_is_not_a_pass(self):
         for name in NEW:
-            self.assertEqual(self.failed({name: some(0, 0)}, {name: some(0, 0)}), [name])
-        self.assertEqual(self.failed({"this week's malware": some(99, 99)}, {"this week's malware": some(0, 99)}), ["this week's malware"])
+            best = 0 if "software" in name else 100
+            for few in (0, 1, 99):
+                self.assertEqual(self.failed({name: some(best, few)}, {name: some(0, few)}), [name])
+            self.assertEqual(self.failed({name: some(best, 100)}, {name: some(0, 100)}), [])
         self.assertEqual(self.failed(difference=float("nan")), ["same calculation"])
 
     def test_says_what_it_saw(self):

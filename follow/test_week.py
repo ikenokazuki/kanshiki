@@ -1,14 +1,18 @@
 import json
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
 import data
 import fake
+import judge
 import learn
 import model
 import week
@@ -29,7 +33,7 @@ def ordinary(path, n, seed, day, publishers=300):
 def malicious(folder, day, n, seed, harmless=0, left_out=0):
     """One day's files. Some of them are in truth ordinary."""
     x = np.concatenate([fake.numbers(n - harmless, seed, True, share=1), fake.numbers(harmless, seed + 5000, share=0)])
-    fake.save(folder / f"malicious/{np.datetime64(day, 'D')}.npz", x, day=np.full(n, day), left_out=left_out)
+    fake.save(folder / f"malicious/{np.datetime64(day, 'D')}.npz", x, day=np.full(n, day), left_out=np.full(left_out, day))
 
 
 class Week(unittest.TestCase):
@@ -76,12 +80,77 @@ class Week(unittest.TestCase):
         malicious(self.folder, TODAY, 99, 30)
         result = self.run_week()
         self.assertEqual((result["published"], result["reasons"]), (False, ["99 malicious files of this week are too few to judge with (100 are needed)"]))
+        malicious(self.folder, TODAY, 100, 30)
+        self.assertEqual(self.run_week(least=9999)["reasons"], ["456 new malicious files are too few to learn from (9999 are needed)"])
 
     def test_does_not_use_a_week_that_looks_wrong(self):
         self.extra(f"malicious/{UNTIL - 14}.npz").unlink()
         malicious(self.folder, TODAY - 14, 60, 12, harmless=36)
         result = self.run_week()
         self.assertEqual((result["learned_from"]["malicious"], result["weeks"][2]["kept"], result["weeks"][2]["harmless"]), (342, 0, 39))
+
+    def test_a_day_of_nothing_but_ordinary_software_counts(self):
+        self.extra(f"malicious/{UNTIL - 15}.npz")
+        for left_out, kept in ((42, 114), (43, 0)):  # With the 6 that look harmless, that is 48 of 162 files, and 49 of 163. The limit is 30%.
+            malicious(self.folder, TODAY - 15, 0, 40, left_out=left_out)
+            weeks = self.run_week(least=9999)["weeks"]
+            self.assertEqual(weeks[2], {"files": 120, "ordinary": left_out, "harmless": 6, "alike": 0, "kept": kept})
+            self.assertEqual({count["ordinary"] for count in weeks[:2] + weeks[3:]}, {0})
+
+    def test_who_is_learned_from_and_who_judges(self):
+        self.extra(f"malicious/{UNTIL + 1}.npz")
+        malicious(self.folder, TODAY + 1, 60, 41)  # not yet there on the last day of the week
+        store, groups = data.read(self.folder), {}
+        for path in ("older", "newer"):
+            file = data.load(self.folder / f"ordinary/{path}.npz")
+            for steps, owner in zip(file["steps"], file["owner"]):
+                groups.setdefault((data.group(owner), path), []).append(steps)
+        days, harmless = store["malicious"]["day"], model.score(self.current, data.to_numbers(store["malicious"]["steps"])) < -2
+        new = learn.Learned(b"new", [], np.zeros(0))
+        with mock.patch.object(learn, "learn", return_value=new) as learns, mock.patch.object(judge, "judge", return_value=({}, {})) as judges:
+            result = self.run_week(weeks=2, least=228)  # exactly as many as there are
+        base, learned, software = learns.call_args.args
+        self.assertTrue((base["steps"] == store["base"]["steps"]).all())
+        recent = (days < TODAY - 6) & (days > TODAY - 21)  # weeks 1 and 2. Week 0 judges.
+        self.assertEqual((recent.sum(), harmless[recent].sum()), (240, 12))
+        self.assertTrue((learned["steps"] == store["malicious"]["steps"][recent & ~harmless]).all())
+        self.assertEqual(set(learned["day"].tolist()), {TODAY - 7, TODAY - 13, TODAY - 14, TODAY - 20})
+        self.assertTrue((np.sort(software["steps"], axis=0) == np.sort(groups["learn", "older"] + groups["learn", "newer"], axis=0)).all())
+        judged, current, sets, popular, first = judges.call_args.args
+        self.assertIs(judged, new)
+        self.assertEqual((current, first), (self.current, 1))
+        self.assertTrue((popular["x"] == store["popular"]["x"]).all())
+        expected = {
+            "this week's malware": store["malicious"]["steps"][(days > TODAY - 7) & (days <= TODAY)], "malware of 2024": store["fixed"]["steps"],
+            "older software": groups["gate", "older"], "newer software": groups["gate", "newer"], "watch: older software": groups["watch", "older"], "watch: newer software": groups["watch", "newer"],
+        }
+        self.assertEqual(set(sets), set(expected))
+        for name, steps in expected.items():
+            with self.subTest(name):
+                self.assertTrue(np.array_equal(np.sort(sets[name], axis=0), np.sort(np.array(steps), axis=0)))
+        self.assertEqual((result["published"], result["model"]), (True, b"new"))
+
+    def test_judges_the_new_model_beside_the_one_in_use(self):
+        def with_line(line):
+            length, = struct.unpack_from("<I", self.current)
+            text = json.dumps(model.header(self.current) | {"line": line}).encode()
+            text += b" " * (-len(text) % 4)
+            return struct.pack("<I", len(text)) + text + self.current[4 + length:]
+        store = data.read(self.folder)
+        malware, gate = store["malicious"], week.of(store["ordinary"], "gate")
+        sets = {"this week's malware": malware["steps"][malware["day"] > TODAY - 7], "malware of 2024": store["fixed"]["steps"], "older software": gate["steps"][:100], "newer software": gate["steps"][-100:]}
+        blind, alarmed = with_line(99), with_line(-99)
+        first = float(np.mean(model.score(self.current, data.to_numbers(store["fixed"]["steps"])) > model.header(self.current)["line"]))
+        self.assertGreater(first, .5)
+        def failed(new, current, wrong=0):
+            learned = SimpleNamespace(file=new, score=lambda steps: model.score(self.current, data.to_numbers(steps)) + wrong)
+            return [name for name, (passed, _) in judge.judge(learned, current, sets, store["popular"], first)[0].items() if not passed]
+        self.assertEqual(failed(self.current, blind), [])
+        self.assertEqual(failed(blind, blind), ["malware of 2024"])
+        self.assertEqual(failed(blind, self.current), ["this week's malware", "malware of 2024"])
+        self.assertEqual(failed(alarmed, blind), ["older software", "newer software", "popular software"])
+        self.assertEqual(failed(self.current, alarmed), ["this week's malware"])  # which also finds what looks harmless
+        self.assertEqual(failed(self.current, blind, wrong=.1), ["same calculation"])
 
     def test_a_damaged_file_is_left_out_and_reported(self):
         path = self.extra(f"malicious/{UNTIL - 14}.npz")
@@ -109,6 +178,11 @@ class Week(unittest.TestCase):
         self.assertFalse(json.loads((out / "new/result.json").read_text())["published"])
         self.assertIn("too few to learn from", done.stdout)
         self.assertNotIn("publisher", done.stdout)
+        # What an earlier week left there could be taken for this week's.
+        again = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(again.returncode, 0)
+        self.assertIn("exists", again.stderr)
+        self.assertEqual((out / "new/result.json").read_text(), done.stdout[:-1])
 
 
 if __name__ == "__main__":

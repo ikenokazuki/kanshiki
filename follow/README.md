@@ -14,29 +14,51 @@ There is no malware here, and none is needed. Everything works with the numbers 
 
 | Judged on | Condition |
 |---|---|
-| Ordinary software from publishers that no model learned from: versions until December 2024, and newer ones | Each time 1% or less is reported, and at most half a point more than by the model in use |
+| Ordinary software from publishers that the new model did not learn from: versions until December 2024, and newer ones | Each time 1% or less is reported, and at most half a point more than by the model in use |
 | 200 widely used programs | None is reported |
-| Malware of the last seven days, at least 100 files. It is not learned from yet | At least as much is found as by the model in use |
+| Malware of the last seven days. It is not learned from yet | At least as much is found as by the model in use |
 | 5,000 malicious files from the end of 2024, which no model learned from | At most 5 points less are found than by the very first model |
 | Size and speed | 380 KB compressed, one second for a program of 10 MB |
 | The calculation | The library gives the same scores as the model that was learned |
 
-These conditions are not to be relaxed because of a result. All scores come from the published code in `src/` and the finished file, not from the training library.
+With fewer than 100 programs in one of these rows, there is no new model either. These conditions are not to be relaxed because of a result. All scores come from the published code in `src/` and the finished file, not from the training library.
 
 `result.json` tells what was left out, what was seen under each condition, and the reasons if there is no new model. It holds only totals. A signed release is made by [scripts/release.ts](../scripts/release.ts), and servers fetch it with [src/update.ts](../src/update.ts).
 
 ## The store
 
-A folder of NumPy archives. [data.py](data.py) reads them, and refuses files whose numbers cannot be right.
+A folder of NumPy archives. [data.py](data.py) reads them, and refuses files whose numbers cannot be right. Some numbers of a program follow from others, and that shows when they are not where they belong. It matters: when we moved a part of the numbers of all malicious files by one place, the model learned that damage instead of the malware, found 98% of the damaged files of the last week, and would have been published.
 
 | File | Content |
 |---|---|
 | `base.npz` | 72,344 files of [EMBER2024](https://github.com/FutureComputing4AI/EMBER2024) from June to October 2024: 32,550 malicious, 39,794 not |
 | `fixed.npz`, `popular.npz` | The 5,000 malicious files and the 200 widely used programs from the table above |
 | `ordinary/*.npz` | Ordinary software with its publisher, product and date |
-| `malicious/*.npz` | New malicious files, one archive for each day |
+| `malicious/*.npz` | New malicious files, one archive for each day, and the days of files that were left out because they are known as ordinary software |
 
 The publisher of ordinary software decides what it is used for. Four fifths of the publishers are learned from. The software of the others only judges models. A fifth of that does not even do that: it shows whether the conditions still protect software that they do not look at.
+
+## Does it work?
+
+We played 2024 again: a first model from three months of files, then ten times four weeks through `week.py`, which saw only what had arrived by then. Afterwards, both the first model, left alone, and the one in use judged 12,356 malicious files of the next four weeks.
+
+| | Left alone | Kept up to date |
+|---|---|---|
+| Malware found | 66.8% | **70.8%** |
+| Ordinary software reported, from publishers that neither had learned from | 15 of 4,404 | 21 of 4,404 |
+
+Eight of the ten times, there was a new model. The first time, there was nothing to learn from yet. The seventh time, the new model found less of the latest malware than the one in use. On average, the eight reported 0.42% of the software that no condition looks at.
+
+A part of the gain comes from a line that lies a little lower. On this software, at the same false alarms, the gain is 1.2 points instead of 4. It is 3.2 points if the last four weeks are learned from, too, instead of being held back for judging. In real weeks, only the last one is held back.
+
+We also broke the files of the last weeks on purpose:
+
+| What was wrong | What came of it |
+|---|---|
+| 30% of the files were ordinary software | Nothing was published |
+| 20% were ordinary software | Published, and as good as the model in use, on malware and on software |
+| No malicious files at all, or thousands of copies of one program with small changes | Nothing was published |
+| Numbers missing, all zero, or moved by one place, in all or in one part | Nothing was published |
 
 ## Where the settings come from
 
@@ -55,6 +77,8 @@ EMBER2024 has files from every week of a year, so the past can be played again: 
 | all | none | | 68.3% | 69.7% |
 | all | 3,000 from the last 13 weeks | half | 73.1% | 72.9% |
 | all | 3,000 from the last 13 weeks | the same | 73.3% | 74.1% |
+
+So 1,000 new files already help. With fewer, which we did not try, nothing is learned (`LEAST` in [week.py](week.py)).
 
 "Weight" is that of all new malicious files together, compared with the old ones. New ordinary software was added in every row but matters: without it, new malicious files brought nothing, because more new ordinary software was reported as well.
 
