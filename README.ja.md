@@ -59,8 +59,11 @@ if (report.verdict !== "nothing-found") {
     { code: "script", level: "caution", path: ["請求書.zip", "tools/run.js"], count: 3 }, // 3 件のうちの 1 件目
   ],
   unchecked: [{ reason: "encrypted", path: ["請求書.zip", "memo.txt"], count: 2 }],
+  knowsUntil: "2024-10-18", // プログラムを判定したときだけ
 }
 ```
+
+`knowsUntil` は、モデルがいつまでのウイルスを知っているかの日付です。90 日より前になると、`describe()` が「新しいウイルスには気付けないことがあります」と書き足します。いまのモデルでは、いつも書き足されます。
 
 結果に入る名前は、調べたファイルから来たものです。HTML としてではなく、必ず文字として表示してください。`describe()` は、文字の並びを逆にする制御文字を、見える印に置き換えます。
 

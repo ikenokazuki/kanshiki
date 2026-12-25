@@ -26,13 +26,20 @@ const LINES: Record<Finding["code"] | Unchecked["reason"], Record<Language, stri
   "no-model": { en: "is a program that could not be judged, because part of the scanner did not load", ja: "検査に使うデータを読み込めず、プログラムの中身を確かめられませんでした" },
 };
 
+const OLD_AFTER = 90 * 86_400_000;
+const OLD: Record<Language, (day: string) => string> = {
+  en: (day) => `Programs were judged with data from ${day}. Newer malware may go unnoticed.`,
+  ja: (day) => `プログラムの判定に使ったデータが古くなっています（${day} まで）。新しいウイルスには気付けないことがあります。`,
+};
+
 /** Characters that turn text around or cannot be seen are how names lie, so they are shown as a mark. A long name keeps its ending, which tells what it is. */
 function visible(name: string): string {
   const shown = name.replace(/[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "\uFFFD");
   return shown.length > 80 ? `${shown.slice(0, 39)}…${shown.slice(-40)}` : shown;
 }
 
-export function describe(report: Report, language: Language): Message {
+export function describe(report: Report, language: Language, now = Date.now()): Message {
+  const { knowsUntil } = report, known = knowsUntil !== undefined && now - Date.parse(knowsUntil) <= OLD_AFTER;
   const line = ({ path, count, key }: { path: string[]; count: number; key: keyof typeof LINES }) => {
     const where = path.map(visible).join(" › ");
     if (language === "ja") return `「${where}」${count > 1 ? `ほか ${count - 1} 件` : ""}: ${LINES[key].ja}`;
@@ -40,6 +47,6 @@ export function describe(report: Report, language: Language): Message {
   };
   return {
     title: TITLES[report.verdict][language],
-    lines: [...report.findings.map((f) => line({ ...f, key: f.code })), ...report.unchecked.map((u) => line({ ...u, key: u.reason }))],
+    lines: [...report.findings.map((f) => line({ ...f, key: f.code })), ...report.unchecked.map((u) => line({ ...u, key: u.reason })), ...(knowsUntil !== undefined && !known ? [OLD[language](knowsUntil)] : [])],
   };
 }

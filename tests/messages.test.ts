@@ -31,3 +31,12 @@ test("does not call anything safe", () => {
   expect(say(nothing, "en")).toEqual({ title: "Nothing unusual about its name and type. Whether its contents are safe was not checked.", lines: [] });
   expect(say(nothing, "ja").title).toContain("確かめていません");
 });
+
+test("says when the model is too old to know recent malware", () => {
+  const lines = (knowsUntil: string, today: string, language: "en" | "ja" = "en") => say({ ...REPORT, findings: [], unchecked: [], knowsUntil }, language, Date.parse(today)).lines;
+  expect(lines("2026-10-01", "2026-12-30")).toEqual([]); // 90 days
+  expect(lines("2026-10-01", "2026-12-31")).toEqual(["Programs were judged with data from 2026-10-01. Newer malware may go unnoticed."]);
+  expect(lines("2026-10-01", "2026-12-31", "ja")).toEqual(["プログラムの判定に使ったデータが古くなっています（2026-10-01 まで）。新しいウイルスには気付けないことがあります。"]);
+  expect(lines("not a day", "2026-12-31")).toHaveLength(1);
+  expect(say({ ...REPORT, knowsUntil: "2020-01-01" }, "en").lines).toHaveLength(4);
+});

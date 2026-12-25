@@ -59,8 +59,11 @@ A report looks like this:
     { code: "script", level: "caution", path: ["invoice.zip", "tools/run.js"], count: 3 }, // the first of three
   ],
   unchecked: [{ reason: "encrypted", path: ["invoice.zip", "notes.txt"], count: 2 }],
+  knowsUntil: "2024-10-18", // only if a program was judged
 }
 ```
+
+`knowsUntil` is the day until which the model knows malware. When that is more than 90 days ago, `describe()` adds that newer malware may go unnoticed. With the current model, it always does.
 
 Names in a report come from the file. Treat them as text, never as HTML. `describe()` already makes characters visible that turn text around.
 

@@ -18,8 +18,13 @@ describe("a file on its own", () => {
     expect(await check("empty.txt", new Uint8Array(), { model: never })).toEqual(NOTHING as never);
   });
   test("tells programs that look like malware from others", async () => {
-    expect(await check("setup.exe", suspicious)).toEqual({ verdict: "threat", findings: [{ code: "suspicious-program", level: "threat", path: ["setup.exe"], count: 1 }], unchecked: [] });
-    expect(await check("setup.exe", ordinary)).toEqual({ verdict: "caution", findings: [{ code: "program", level: "caution", path: ["setup.exe"], count: 1 }], unchecked: [] });
+    expect(await check("setup.exe", suspicious)).toEqual({ verdict: "threat", findings: [{ code: "suspicious-program", level: "threat", path: ["setup.exe"], count: 1 }], unchecked: [], knowsUntil: "2024-10-18" });
+    expect(await check("setup.exe", ordinary)).toEqual({ verdict: "caution", findings: [{ code: "program", level: "caution", path: ["setup.exe"], count: 1 }], unchecked: [], knowsUntil: "2024-10-18" });
+  });
+  test("draws the line where the model says", async () => {
+    const at = async (program: Uint8Array, line: number) => (await check("a.exe", program, { model: async () => ({ ...model, line }) })).verdict;
+    expect(await at(ordinary, -99)).toBe("threat");
+    expect(await at(suspicious, 99)).toBe("caution");
   });
   test("says what runs when it is opened", async () => {
     expect(await check("a.js", text)).toMatchObject({ verdict: "caution", findings: [{ code: "script" }] });
@@ -37,7 +42,9 @@ describe("a file on its own", () => {
 
 describe("what could not be checked", () => {
   test("a model that does not load is not mistaken for a good result", async () => {
-    expect(await check("a.exe", suspicious, { model: () => Promise.reject(new Error("404")) })).toMatchObject({ verdict: "caution", findings: [{ code: "program" }], unchecked: [{ reason: "no-model", path: ["a.exe"] }] });
+    const report = await check("a.exe", suspicious, { model: () => Promise.reject(new Error("404")) });
+    expect(report).toMatchObject({ verdict: "caution", findings: [{ code: "program" }], unchecked: [{ reason: "no-model", path: ["a.exe"] }] });
+    expect(report).not.toHaveProperty("knowsUntil");
   });
   test("programs that are too large or damaged", async () => {
     expect(await check("a.exe", concat(ordinary, new Uint8Array(31 << 20)))).toMatchObject({ findings: [{ code: "program" }], unchecked: [{ reason: "too-large" }] });
@@ -65,6 +72,7 @@ describe("inside archives", () => {
       verdict: "threat",
       findings: [{ code: "suspicious-program", level: "threat", path: ["app.zip", "x/c.exe"], count: 1 }, { code: "program", level: "caution", path: ["app.zip", "a.dll"], count: 2 }],
       unchecked: [],
+      knowsUntil: "2024-10-18",
     });
   });
   test("looks into archives within archives, whatever they are called", async () => {

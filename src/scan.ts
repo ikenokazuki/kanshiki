@@ -1,5 +1,5 @@
 import { contentKind, extension, HEAD_BYTES, nameKind } from "./kind.ts";
-import { type Model, score, THRESHOLD } from "./model.ts";
+import { type Model, score } from "./model.ts";
 import { isDisguised, RUNS } from "./name.ts";
 import { features } from "./pe.ts";
 import { type Budget, openZip, Unreadable } from "./zip.ts";
@@ -10,6 +10,8 @@ export interface Report {
   findings: Finding[];
   /** What could not be looked at, whatever the verdict. */
   unchecked: Unchecked[];
+  /** Only if a program was judged: the day until which the model knows malware, such as "2026-12-31". */
+  knowsUntil?: string;
 }
 
 /** One line for each kind of finding, however many files it concerns. */
@@ -67,10 +69,11 @@ export async function scan(file: Blob, { name, model, timeout = 30_000, onProgre
   const budget: Budget = { entries: MAX_ENTRIES, bytes: MAX_UNPACKED };
   /** Bytes of the inner archives that are open, which are in memory. */
   let held = 0;
+  let knowsUntil: string | undefined;
 
   const report = (): Report => {
     const found = [...findings.values()].sort((a, b) => Number(b.level === "threat") - Number(a.level === "threat"));
-    return { verdict: found[0]?.level ?? (unchecked.size ? "unchecked" : "nothing-found"), findings: found, unchecked: [...unchecked.values()] };
+    return { verdict: found[0]?.level ?? (unchecked.size ? "unchecked" : "nothing-found"), findings: found, unchecked: [...unchecked.values()], ...(knowsUntil !== undefined && { knowsUntil }) };
   };
   const find = (code: Finding["code"], path: string[]) => {
     const known = findings.get(code);
@@ -131,7 +134,8 @@ export async function scan(file: Blob, { name, model, timeout = 30_000, onProgre
     if (!vector) { item.broken = true; return false; }
     const loaded = await model(AbortSignal.timeout(Math.max(0, Math.ceil(deadline - performance.now())))).catch(() => null);
     if (!loaded) { skip("no-model", path); return false; }
-    return score(loaded, vector) > THRESHOLD;
+    knowsUntil = loaded.knowsUntil;
+    return score(loaded, vector) > loaded.line;
   }
 
   async function lookInside(item: Item, path: string[]): Promise<void> {
