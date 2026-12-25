@@ -343,6 +343,12 @@ describe("follows each way to a directory", () => {
     const zip = buildZip(TWO), at = zip.length - 22, size = new DataView(zip.buffer).getUint32(at + 12, true), ends = Array.from({ length: 9 }, (_, i) => record([4, 0x06054b50], [4, 0], [2, 2], [2, 2], [4, size + 22 * i], [4, i], [2, 22 * (8 - i)]));
     expect(await open(concat(zip.subarray(0, at), ...ends), { entries: 10, bytes: 1 })).toMatchObject({ broken: true, more: true });
   });
+  test("thousands of other names, or of headers inside a file, do not take long", async () => {
+    const other = (i: number) => record([2, 0x7075], [2, 7], [1, 1], [4, 0], [2, i + 0x3030]), others = concat(...Array.from({ length: 5900 }, (_, i) => other(i % 80 + (i / 80 | 0) * 256)));
+    expect((await readAll(buildZip(Array.from({ length: 3 }, () => ({ name: ".".repeat(65535), extra: others, claims: { localName: "a" } }))))).entries).toMatchObject([{ names: { length: 5902 } }, {}, {}]);
+    const inside = concat(...Array.from({ length: 1900 }, (_, i) => concat(record([4, 0x04034b50], [8, 0], [8, 0], [4, 0], [2, 0], [2, (1900 - i) * 34 - 30], [2, others.length]), new Uint8Array(4))), others);
+    expect(await readAll(buildZip([{ name: "a", data: concat(inside, inside), method: 0, flags: 8 }]), 1)).toMatchObject({ entries: { length: 1 } });
+  });
   test("one that only a search would find is not followed, but reported", async () => {
     const large = buildZip([script], { large: true }).subarray(-98);
     for (const comment of [large.subarray(0, 56), large.subarray(56, 76)]) expect(await readAll(buildZip(TWO, { comment }))).toMatchObject({ broken: true, entries: { length: 2 } });

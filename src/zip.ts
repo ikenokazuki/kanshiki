@@ -100,7 +100,7 @@ function parse(d: Bytes, at: number, nameAt: number, place: number): Header {
     x = to;
   }
   // Another name is there because the first could not be written well, so it is the better one to show. With another ending it is a trick.
-  const names = [...others.filter((o) => extension(o) === extension(name)), name, ...others].flatMap((n) => n.includes("\0") ? [n.split("\0", 1)[0]!, n] : [n]); // some tools stop at a zero
+  const ending = extension(name), names = [...others.filter((o) => extension(o) === ending), name, ...others].flatMap((n) => n.includes("\0") ? [n.split("\0", 1)[0]!, n] : [n]); // some tools stop at a zero
   return { names: [...new Set(names)], flags: d.u16(at), method: d.b[at + 2]!, size, packedSize, place, end, odd };
 }
 
@@ -199,8 +199,10 @@ export async function openZip(blob: Blob, budget: Budget): Promise<Archive> {
     for (let at = from; at < to; at += AHEAD - 3) {
       const d = await file.read(at, Math.min(AHEAD, to - at));
       for (const [i, signature] of records(d)) if (signature === LOCAL) {
-        const sizes = await file.read(at + i - 24, 24), length = at + i - from, header = await ownHeader(at + i);
-        if (!header || ![12, 16].some((n) => sizes.u32(16) === length - n) && ![20, 24].some((n) => sizes.u64(8) === length - n)) continue;
+        const sizes = await file.read(at + i - 24, 24), length = at + i - from;
+        if (![12, 16].some((n) => sizes.u32(16) === length - n) && ![20, 24].some((n) => sizes.u64(8) === length - n)) continue;
+        const header = await ownHeader(at + i);
+        if (!header) continue;
         out.broken = true;
         if (!places.has(at + i)) add(header, at + i, false);
         places.add(at + i);
