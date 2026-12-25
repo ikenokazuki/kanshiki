@@ -56,6 +56,42 @@ def load(path):
         raise Broken(f"{Path(path).name}: {e}") from e
 
 
+def read(folder):
+    """Reads the whole store: base.npz, fixed.npz and popular.npz, and what is added again and again in ordinary/ and malicious/."""
+    folder = Path(folder)
+    store = {name: load(folder / f"{name}.npz") for name in ("base", "fixed", "popular")} | {"notes": []}
+    store["ordinary"] = _ordinary([_without_numbers(load(path)) for path in sorted(folder.glob("ordinary/*.npz"))])
+    malicious = []
+    for path in sorted(folder.glob("malicious/*.npz")):
+        try:
+            malicious.append(_without_numbers(load(path)))
+        except Broken as e:  # one bad day must not stop all the weeks after it
+            store["notes"].append(f"left out: {e}")
+    store["malicious"] = _join(malicious, "steps", "family", "day")
+    store["left_out"] = [(int(file["day"].max()), int(file["left_out"])) for file in malicious if len(file["day"])]
+    return store
+
+
+def _without_numbers(file):
+    del file["x"]  # large, and not needed any more
+    return file
+
+
+def _join(files, *names):
+    return {name: np.concatenate([file[name] for file in files]) for name in names} if files else {"steps": np.zeros((0, len(COLUMNS)), np.uint8), "family": np.zeros(0, np.uint64), "day": np.zeros(0, int)}
+
+
+def _ordinary(files):
+    software = _join(files, "steps", "day", "owner", "product", "sha256", "counts")
+    _, first = np.unique(software["sha256"], return_index=True)
+    software = {name: a[np.sort(first)] for name, a in software.items()}
+    groups = np.array([group(owner) for owner in software["owner"]])
+    # The same product can come from a publisher in another group. Then a model has learned it, and it cannot tell how that model does with software it does not know.
+    learned = {name for name in map(plain, software["product"][groups == "learn"]) if len(name) >= 4}
+    fit = (groups == "learn") | (software["counts"] & np.array([plain(product) not in learned for product in software["product"]]))
+    return {name: a[fit] for name, a in (software | {"group": groups}).items()}
+
+
 def family(x):
     """The same for programs that import the same functions, have the same kinds of sections and are about as large (within 19%).
 

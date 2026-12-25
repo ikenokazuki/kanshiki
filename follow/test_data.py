@@ -71,6 +71,43 @@ class Files(unittest.TestCase):
                 self.assertRaises(data.Broken, data.load, self.path)
 
 
+class Store(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("base", "fixed", "popular"):
+            fake.save(self.folder / f"{name}.npz", fake.numbers(3, 1))
+        self.learn, self.gate = (next(name for i in range(99) if data.group(name := f"publisher {i}") == group) for group in ("learn", "gate"))
+
+    def add(self, file, *rows):
+        """rows: publisher, product, hash, whether anybody can vouch for it"""
+        owner, product, sha256, counts = (np.array(column) for column in zip(*rows))
+        fake.save(self.folder / f"ordinary/{file}.npz", fake.numbers(len(rows), 2), day=np.arange(len(rows)), owner=owner, product=product, sha256=sha256, counts=counts)
+
+    def test_software_a_model_knows_cannot_judge_it(self):
+        self.add("a", (self.learn, "Good Tool", "1", True), (self.learn, "other", "2", False), (self.learn, "abc", "3", True))
+        self.add("b", (self.gate, "good-tool", "4", True), (self.gate, "own tool", "5", True), (self.gate, "own tool", "6", False), (self.gate, "abc", "7", True), (self.learn, "other", "1", True))
+        software = data.read(self.folder)["ordinary"]
+        # 4 is known from another publisher, for 6 nobody can vouch, and the last one is the same file as the first. Three letters say nothing.
+        self.assertEqual(software["sha256"].tolist(), ["1", "2", "3", "5", "7"])
+        self.assertEqual(software["group"].tolist(), ["learn"] * 3 + ["gate"] * 2)
+        self.assertEqual({len(a) for a in software.values()}, {5})
+
+    def test_only_a_bad_day_of_malware_can_be_left_out(self):
+        self.add("a", (self.learn, "a", "1", True))
+        fake.save(self.folder / "malicious/1.npz", fake.numbers(4, 3), day=np.array([20_000, 20_001, 20_003, 20_002]), left_out=7)
+        fake.save(self.folder / "malicious/2.npz", fake.numbers(0, 3), day=np.zeros(0, int), left_out=5)
+        (self.folder / "malicious/3.npz").write_bytes(b"nothing")
+        store = data.read(self.folder)
+        self.assertEqual((store["malicious"]["day"].tolist(), store["left_out"], len(store["notes"])), ([20_000, 20_001, 20_003, 20_002], [(20_003, 7)], 1))
+        (self.folder / "ordinary/a.npz").write_bytes(b"nothing")
+        self.assertRaises(data.Broken, data.read, self.folder)
+
+    def test_a_store_without_malware(self):
+        self.add("a", (self.learn, "a", "1", True))
+        store = data.read(self.folder)
+        self.assertEqual((len(store["malicious"]["steps"]), store["left_out"], store["notes"]), (0, [], []))
+
+
 class Groups(unittest.TestCase):
     def test_a_publisher_is_always_in_the_same_group(self):
         for a, b in (("Foo, Inc.", "foo inc"), ("Mozilla", "MOZILLA"), ("J.R. Soft", "jrsoft")):

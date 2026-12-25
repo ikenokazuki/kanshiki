@@ -22,4 +22,4 @@ def numbers(n, seed, malicious=False, share=.8):
 
 def save(path, x, **others):
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, format=1, x=x, size=x[:, 0].astype(np.int64), **others)
+    np.savez(path, format=1, x=x, size=x[:, 0].astype(np.int64), **others)
