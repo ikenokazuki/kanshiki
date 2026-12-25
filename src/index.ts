@@ -12,11 +12,15 @@ export interface ScanFileOptions {
   timeout?: number;
   /** Where worker.js and model.bin are served, if your bundler does not place them by itself. */
   worker?: string | URL;
+  /** Also for a newer model than the one that came with this version. If it cannot be read, that one is used. */
   model?: string | URL;
 }
 
 /** How long a worker may overrun before it is ended from outside. */
 const GRACE = 3_000;
+
+/** Not every bundler keeps the address of the module. Then the options have to say where the files are. */
+const bundledModel = () => { try { return [new URL("./model.bin", import.meta.url).href]; } catch { return []; } };
 
 /** Scans run one after another, because each may need much memory for a moment. */
 let last: Promise<unknown> = Promise.resolve();
@@ -35,7 +39,7 @@ export function scanFile(file: Blob, options: ScanFileOptions = {}): Promise<Rep
 function run(file: Blob, { name = file instanceof File ? file.name : "", signal, timeout = 30_000, worker, model }: ScanFileOptions): Promise<Report> {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
-    const job: Job = { file, name, timeout, model: model ? new URL(model, location.href).href : new URL("./model.bin", import.meta.url).href };
+    const job: Job = { file, name, timeout, models: [...(model ? [new URL(model, location.href).href] : []), ...bundledModel()] };
     const thread = worker ? new Worker(worker, { type: "module" }) : new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
     const end = () => { thread.terminate(); clearTimeout(timer); signal?.removeEventListener("abort", abort); };
     const abort = () => { end(); reject(signal!.reason); };

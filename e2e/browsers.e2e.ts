@@ -65,8 +65,17 @@ test("gives the same in Node.js", async () => {
   expect(await scan(new Blob([zip]), { name: "a.zip", model })).toMatchObject({ verdict: "threat", findings: [{ code: "suspicious-program", path: ["a.zip", "b.exe"] }, { code: "program", path: ["a.zip", "a.dll"] }], unchecked: [] });
 });
 
-test("says when the model is missing", async ({ page }) => {
-  expect(await scan(page, suspicious, { name: "a.exe", model: "/nowhere.bin" })).toMatchObject({ verdict: "caution", unchecked: [{ reason: "no-model" }] });
+test("falls back to the model that came with it, and says when there is none", async ({ page }) => {
+  for (const model of ["/nowhere.bin", "/cut.bin", "/"]) expect(await scan(page, suspicious, { name: "a.exe", model })).toMatchObject({ verdict: "threat", findings: [{ code: "suspicious-program" }], unchecked: [] });
+  await page.request.get("/hide");
+  for (const options of [{ model: "/nowhere.bin" }, {}]) expect(await scan(page, suspicious, { name: "a.exe", ...options })).toMatchObject({ verdict: "caution", unchecked: [{ reason: "no-model" }] });
+});
+
+test("works where a bundler drops the address of the module, if told where the files are", async ({ page }) => {
+  expect(await page.evaluate(async (bytes) => {
+    const { scanFile } = await import("/bundled.js" as string) as typeof import("../src/index.ts");
+    return (await scanFile(new Blob([Uint8Array.from(bytes)]), { name: "a.exe", worker: "/dist/worker.js", model: "/dist/model.bin" })).verdict;
+  }, [...suspicious])).toBe("threat");
 });
 
 test("damaged and lying archives end with a reason", async ({ page }) => {

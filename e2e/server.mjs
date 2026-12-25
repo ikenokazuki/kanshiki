@@ -9,14 +9,21 @@ const SCRIPTS = {
   "/half.js": `onmessage = ({ data: { name } }) => { postMessage({ report: { verdict: "threat", findings: [{ code: "disguised", level: "threat", path: [name], count: 1 }], unchecked: [] }, done: false }); for (;;); }`,
 };
 const TYPES = { js: "text/javascript", html: "text/html" };
-let asked = [];
+let asked = [], hidden = false;
+const dist = (name) => readFile(new URL(`../dist/${name}`, import.meta.url));
 
 createServer(async (request, response) => {
   const path = request.url.split("?")[0];
-  if (path === "/asked") return response.end(JSON.stringify(asked.splice(0)));
+  if (path === "/asked") { hidden = false; return response.end(JSON.stringify(asked.splice(0))); }
+  if (path === "/hide") { hidden = true; return response.end(); } // from now on, the model that came with the library cannot be loaded
   asked.push(path);
   response.setHeader("content-security-policy", "default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'");
   response.setHeader("x-content-type-options", "nosniff");
   response.setHeader("content-type", TYPES[path === "/" ? "html" : path.split(".").pop()] ?? "application/octet-stream");
-  try { response.end(path === "/" ? PAGE : SCRIPTS[path] ?? await readFile(new URL(path.startsWith("/dist/") ? `..${path}` : `../test-results/built${path}`, import.meta.url))); } catch { response.writeHead(404).end("Not found"); }
+  try {
+    if (hidden && path === "/dist/model.bin") throw new Error("hidden");
+    if (path === "/cut.bin") return response.end((await dist("model.bin")).subarray(0, 100_000));
+    if (path === "/bundled.js") return response.end((await dist("index.js")).toString().replaceAll("import.meta.url", "undefined")); // what some bundlers leave of it
+    response.end(path === "/" ? PAGE : SCRIPTS[path] ?? await readFile(new URL(path.startsWith("/dist/") ? `..${path}` : `../test-results/built${path}`, import.meta.url)));
+  } catch { response.writeHead(404).end("Not found"); }
 }).listen(4173, "127.0.0.1");
