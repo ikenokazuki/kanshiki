@@ -49,6 +49,8 @@ New malicious files alone do not make a model better. It has to see new ordinary
 - **The file that was registered,** by its SHA-256, and only if the catalogue still has it. What takes longer than a minute to download is left out.
 - **No attack tools, game cheats or piracy tools.** They are made of the same parts as malware. [attack.py](attack.py) goes by what their makers say about them, never by a score: leaving out what a model reports would hide its false alarms.
 
+[weekly.yml](../.github/workflows/weekly.yml) does this every Monday on GitHub Actions. The store is a second, private repository there: the name of this one with `-data` at the end. The secret `DATA_KEY` holds a deploy key that may write to it.
+
 No program is run or written to the disk. Each file goes from memory into a container of its own, which has no network, no place to write to and one minute ([box.py](box.py)). Numbers, a name and a hash come out, and nothing of that is believed before it is checked.
 
 ## Does it work?

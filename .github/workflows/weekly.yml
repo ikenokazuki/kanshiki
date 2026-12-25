@@ -1,0 +1,49 @@
+# Will keep the model up to date. So far, this is only the first part: the numbers of new ordinary software.
+name: weekly
+
+on:
+  schedule:
+    - cron: "23 4 * * 1" # Mondays, for the week until Sunday. At full hours, GitHub is busy.
+  workflow_dispatch:
+    inputs:
+      until:
+        description: The last day of the week, such as 2027-01-03. Without it, yesterday.
+
+permissions:
+  contents: read
+
+concurrency: weekly
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}-data
+          ssh-key: ${{ secrets.DATA_KEY }}
+          path: store
+      - name: Install
+        run: |
+          python3 -m venv "$RUNNER_TEMP/python"
+          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/python/bin/pip" install --quiet --requirement follow/requirements.txt
+          # The tests need Bun. It comes from the image that is used anyway.
+          podman create --name bun "$(PYTHONPATH=follow "$RUNNER_TEMP/python/bin/python" -c "import box; print(box.IMAGE)")"
+          podman cp bun:/usr/local/bin/bun "$RUNNER_TEMP/python/bin/bun"
+          podman rm bun
+      - name: Does the container hold on this machine?
+        run: python -m unittest discover --start-directory follow --pattern test_box.py
+      - name: Collect new ordinary software
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNTIL: ${{ inputs.until }}
+        run: python follow/winget.py store "${UNTIL:-$(date --utc --date=yesterday +%F)}"
+      - name: Keep its numbers
+        working-directory: store
+        run: |
+          git add ordinary
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet --message "Add a week of ordinary software"
+          git push --quiet
