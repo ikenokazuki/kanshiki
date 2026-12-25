@@ -54,10 +54,10 @@ One archive holds many programs, so false alarms could add up. They do not:
 
 | | False alarms | |
 |---|---|---|
-| One archive from each of 1,805 publishers that the model never saw | 6 | 0.33% (0.15 to 0.72) |
+| One archive from each of 1,806 publishers that the model never saw | 6 | 0.33% (0.15 to 0.72) |
 | 71 larger archives of 30 to 150 MB, 16 of them with more than 100 programs | 0 | |
 
-None of these archives was wrongly called broken. Neither was any of 1,189 other files of this format, such as Java and Python packages, nor any of the 659 Office documents in the test collection of Apache POI that are not damaged themselves. In 162 of the 1,876, something was beyond the limits, usually a program larger than 30 MB, and was reported as not checked.
+None of these archives was wrongly called broken. Neither was any of 1,495 other files of this format, such as Java and Python packages and machine learning models, nor any of the 659 Office documents in the test collection of Apache POI that are not damaged themselves. In 163 of the 1,877, something was beyond the limits, usually a program larger than 30 MB, and was reported as not checked.
 
 Outside a browser, on a small server, the usual archive took 0.15 seconds and the slowest 5 seconds. In browsers on the same server, an archive of 54 MB with 18 programs took 1.6 seconds (WebKit) to 2.8 seconds (Firefox).
 
@@ -65,16 +65,18 @@ A program that is cut off, for example because a download was interrupted, looks
 
 ## Archives that contradict themselves
 
-A ZIP archive describes each file twice, and tools differ in which description they believe. An attacker can use this to show one file to a scanner and another to the reader. So we built 38,000 archives with random contradictions, up to several at once: false sizes, names, methods and positions, files that the directory does not mention, more than one directory, missing and additional bytes. Each hides a harmless program that the model takes for malware. We unpacked them with 7-Zip 25.01, Info-ZIP UnZip 6.0, libarchive 3.8.7 (once by the directory and once from front to back), libzip 1.11.4 and Python.
+A ZIP archive describes each file twice, and tools differ in which description they believe. An attacker can use this to show one file to a scanner and another to the reader. [Researchers found 14 kinds of such differences](https://www.usenix.org/conference/usenixsecurity25/presentation/you) among 50 programs and libraries, and the malware GootLoader [came in hundreds of archives in a row](https://expel.com/blog/gootloaders-malformed-zip/).
+
+So we built 40,000 archives with random contradictions, up to several at once: false sizes, names, methods and positions, files that the directory does not mention, more than one directory, archives hidden in files and comments, missing and additional bytes. Each hides a harmless program that the model takes for malware. We unpacked them with 7-Zip 25.01, Info-ZIP UnZip 6.0, libarchive 3.8.7 (once by the directory and once from front to back), libzip 1.11.4 and Python.
 
 | | Archives |
 |---|---|
-| At least one tool got the program out | 28,414 |
-| – the library judged this program, too | 28,337 (99.7%) |
-| – it did not, but reported that something could not be checked | 77 |
+| At least one tool got the program out | 27,646 |
+| – the library judged this program, too | 27,520 (99.5%) |
+| – it did not, but reported that something could not be checked | 126 |
 | – it reported nothing | **0** |
 
-Contradictions that nobody has thought of yet may still work.
+It also reported all of 37 archives that we built by hand, most of them for a single way in which one of these tools differs from the others. Contradictions that nobody has thought of yet may still work.
 
 ## Names
 

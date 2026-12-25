@@ -17,7 +17,7 @@ Services with end-to-end encryption cannot scan what they carry: the server neve
 
 ZIP archives are opened, and so are archives inside them. What could not be checked is always listed, whatever the verdict.
 
-Some archives are built so that a scanner sees other files than the tool that unpacks them later. This library reads every version that a tool might see, and also reports such an archive as damaged (`broken`). [How this was tested](docs/ACCURACY.md#archives-that-contradict-themselves).
+Some archives are built so that a scanner sees other files than the tool that unpacks them later. This library follows every path that a tool is known to take through an archive, and also reports such an archive as damaged (`broken`). [How this was tested](docs/ACCURACY.md#archives-that-contradict-themselves).
 
 ## How good it is
 
@@ -25,7 +25,7 @@ Some archives are built so that a scanner sees other files than the tool that un
 |---|---|
 | Malware that arrived in November and December 2026 (292 Windows programs) | **153 recognized (52%)** |
 | Ordinary Windows programs from publishers the model never saw (4,342) | 20 false alarms (0.46%) |
-| Ordinary ZIP archives with Windows software (1,876) | 6 false alarms (0.32%) |
+| Ordinary ZIP archives with Windows software (1,877) | 6 false alarms (0.32%) |
 | Added to your page | 18 KB, and 322 KB more when there is a program to judge (compressed) |
 | Time for a program of 10 MB | 0.2 to 0.4 seconds in the browsers on our small server |
 
