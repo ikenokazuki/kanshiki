@@ -193,9 +193,9 @@ describe("limits", () => {
     expect(report).toMatchObject({ verdict: "caution", findings: [{ code: "script" }] });
     expect(report.unchecked).toContainEqual({ reason: "too-large", path: ["a.zip"], count: 1 });
   });
-  test("does not follow a long row of archives", async () => {
+  test("does not take long for a long row of archives", async () => {
     const row = concat(zip({ name: "a.js" }), ...Array<Uint8Array>(5000).fill(zip()), zip({ name: "b.txt" })), start = performance.now();
-    expect(await check("a.zip", row)).toMatchObject({ unchecked: [{ reason: "too-large", path: ["a.zip"] }] });
+    expect(await check("a.zip", row)).toMatchObject({ findings: [{ code: "script", path: ["a.zip", "a.js"] }], unchecked: [{ reason: "broken", path: ["a.zip"] }] });
     expect(performance.now() - start).toBeLessThan(1000);
   });
   test("is not held up by hostile names or programs", async () => {

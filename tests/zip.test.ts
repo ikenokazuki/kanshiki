@@ -58,21 +58,30 @@ describe("reads", () => {
     const data = ascii("content"), extra = record([2, 1], [2, 8], [8, deflateRawSync(data).length]);
     expect((await readAll(buildZip([{ name: "a", data, claims: { listedPacked: 0xffffffff }, extra }]))).entries).toMatchObject([{ content: "content", size: 7, broken: false }]);
   });
-  test("an archive behind other data, whether or not its places count that data", async () => {
+  test("an archive behind other data, reported if its places do not count that data", async () => {
     for (const large of [false, true]) for (const before of [0, 500]) {
       const z = await open(concat(noise(500), buildZip(TWO, { before, large })));
-      expect(z).toMatchObject({ names: ["a.txt", "folder/b.txt"], broken: false });
+      expect(z).toMatchObject({ names: ["a.txt", "folder/b.txt"], broken: !before });
       expect(text(await z.read(0))).toBe("stored");
     }
   });
+  test("a directory whose first record is as long as the 64-bit end records", async () => {
+    const zip = buildZip([{ name: "x".repeat(76 - 46 - 28) }, ...TWO], { large: true }), view = new DataView(zip.buffer), end = zip.length - 22;
+    expect(await readAll(zip)).toMatchObject({ broken: false, entries: { length: 3 } });
+    // Many tools write the numbers in the old end record, too. By them, the directory could begin with its second record.
+    for (const [at, from, bytes] of [[8, 24, 2], [10, 32, 2], [12, 40, 4], [16, 48, 4]] as const) for (let i = 0; i < bytes; i++) view.setUint8(end + at + i, zip[end - 76 + from + i]!);
+    expect(await readAll(zip)).toMatchObject({ broken: false, entries: { length: 3 } });
+  });
   test("an archive followed by other data", async () => {
-    expect((await open(concat(buildZip(TWO), noise(300)))).names).toEqual(["a.txt", "folder/b.txt"]);
-    expect(await readAll(buildZip(TWO, { comment: buildZip([{ name: "piece", method: 0 }]).subarray(0, 40) }))).toMatchObject({ broken: false, entries: { length: 2 } });
+    expect(await readAll(concat(buildZip(TWO), noise(300)))).toMatchObject({ broken: false, entries: { length: 2 } });
   });
   test("an archive that ends with another archive", async () => {
-    const z = await open(buildZip([{ name: "inner.zip", data: buildZip(TWO), method: 0 }]));
-    expect(z).toMatchObject({ names: ["inner.zip"], broken: false });
-    expect((await open(await z.read())).names).toEqual(["a.txt", "folder/b.txt"]);
+    const large = buildZip(TWO, { large: true });
+    for (const inner of [buildZip(TWO), large, concat(large.subarray(0, -42), noise(10), large.subarray(-42))]) { // 64-bit end records can be longer
+      const z = await open(buildZip([{ name: "inner.zip", data: inner, method: 0 }]));
+      expect(z).toMatchObject({ names: ["inner.zip"], broken: false });
+      expect((await open(await z.read())).names).toEqual(["a.txt", "folder/b.txt"]);
+    }
   });
   test("names in UTF-8, in Shift_JIS, and in anything else up to the ending", async () => {
     const shiftJis = Uint8Array.of(0x90, 0xbf, 0x8b, 0x81, 0x8f, 0x91, 0x2e, 0x65, 0x78, 0x65);
@@ -199,7 +208,7 @@ describe("reads what it can, and marks as broken", () => {
     const zip = buildZip([{ name: "a" }]);
     zip[33] = 0;
     expect(await open(zip)).toMatchObject({ broken: true, names: ["a"] });
-    expect(await open(concat(buildZip(TWO), zip))).toMatchObject({ broken: true, names: ["a.txt", "folder/b.txt", "a"] });
+    expect(await readAll(concat(buildZip(TWO), zip))).toMatchObject({ broken: true, entries: [{ content: "stored" }, { names: ["folder/b.txt"] }, { names: ["a"] }] });
   });
   test("a wrong place of the directory", async () => {
     for (const directoryAt of [0, 1, 50, 1e6]) for (const before of [new Uint8Array(), buildZip([{ name: "c.txt" }])]) {
@@ -274,25 +283,103 @@ describe("reads what it can, and marks as broken", () => {
     expect(await readAll(concat(buildZip([TWO[0]!]).subarray(0, -22 - 51), record([4, 0x04034b50], [8, 0])))).toMatchObject({ broken: true, entries: [{ content: "stored" }] });
     const piece = record([4, 0x04034b50], [8, 0], [8, 0], [4, 0], [2, 0], [2, 0xffff], [2, 0]);
     expect(await readAll(buildZip([{ name: "a", data: ascii("content"), packed: concat(new Uint8Array(deflateRawSync(ascii("content"))), piece) }]))).toMatchObject({ entries: [{ content: "content", broken: true }] });
-    expect(await readAll(concat(piece, buildZip(TWO)))).toMatchObject({ broken: false, entries: { length: 2 } });
+    expect(await readAll(concat(piece, buildZip(TWO, { before: piece.length })))).toMatchObject({ broken: false, entries: { length: 2 } });
     // Also in an archive that stands in front of another.
     const both = await readAll(concat(buildZip([TWO[0]!, { name: "x", data: ascii("hidden"), unlisted: true }]), buildZip([{ name: "c.txt" }])));
     expect(both).toMatchObject({ broken: true, entries: [{ names: ["c.txt"] }, { content: "stored" }, { content: "hidden" }] });
   });
   test("an archive in front of another", async () => {
-    for (const before of [0, 50]) expect(await open(concat(noise(before), buildZip(TWO), buildZip([{ name: "c.txt" }])))).toMatchObject({ broken: true, names: ["c.txt", "a.txt", "folder/b.txt"] });
+    for (const before of [0, 50]) expect(await readAll(concat(noise(before), buildZip(TWO), buildZip([{ name: "c.txt" }])))).toMatchObject({ broken: true, entries: [{ names: ["c.txt"] }, { names: ["a.txt"] }, { names: ["folder/b.txt"] }] });
     expect(await open(concat(buildZip(TWO), buildZip([{ name: "c.txt" }])), { entries: 2, bytes: 1 })).toMatchObject({ broken: true, more: true, names: ["c.txt", "a.txt"] });
-    const row = ["a", "bb", "ccc", "dddd", "eeeee"].map((name) => buildZip([{ name }]));
-    expect(await open(concat(...row))).toMatchObject({ broken: true, more: true, names: ["eeeee", "dddd", "ccc", "bb"] });
-    expect(await open(concat(...row.slice(1)))).toMatchObject({ broken: true, more: false, names: ["eeeee", "dddd", "ccc", "bb"] });
+    expect((await readAll(concat(...["a", "bb", "ccc", "dddd", "eeeee"].map((name) => buildZip([{ name }]))))).entries.map((e) => e.names[0]).sort()).toEqual(["a", "bb", "ccc", "dddd", "eeeee"]);
     // Programs that write archives contain an empty one, which hides nothing.
-    expect(await open(concat(noise(500), buildZip([]), noise(500), buildZip(TWO)))).toMatchObject({ broken: false, names: ["a.txt", "folder/b.txt"] });
+    expect(await open(concat(noise(500), buildZip([]), noise(500), buildZip(TWO, { before: 1022 })))).toMatchObject({ broken: false, names: ["a.txt", "folder/b.txt"] });
   });
   test("two directories, of which each tool sees another", async () => {
     // The stated place leads to the first archive, the end of the file to the second.
     const first = buildZip([{ name: "a.txt" }]), both = concat(first, buildZip([{ name: "b.exe" }]));
     new DataView(both.buffer).setUint32(both.length - 6, first.length - 22 - (46 + 5), true);
     expect(await open(both)).toMatchObject({ broken: true, names: ["b.exe", "a.txt"] });
+  });
+});
+
+/** Tools differ in how they find the directory. Each way leads to another file here. */
+describe("follows each way to a directory", () => {
+  const script: File = { name: "x.js", data: ascii("hidden") }, at = 30 + 1 + 9, name = "s", method = 0;
+  test("an end that is not the last, inside a file or not", async () => {
+    const inner = buildZip([script], { before: at }), outer = buildZip([{ name, method, data: concat(noise(9), inner) }]);
+    expect(await readAll(outer)).toMatchObject({ broken: true, entries: [{ names: ["s"] }, { names: ["x.js"], content: "hidden" }] });
+    // Its comment is all that follows, and something is put in front of it. The directory alone knows the real name.
+    const last = buildZip([{ name: "c.txt" }]), first = buildZip([{ ...script, claims: { localName: "x.txt" } }], { commentLength: last.length });
+    expect(await readAll(concat(noise(9), first, last))).toMatchObject({ broken: true, entries: [{ names: ["c.txt"] }, { names: ["x.js", "x.txt"], content: "hidden" }] });
+    expect((await readAll(concat(noise(9), first, last, noise(1)))).entries).toMatchObject([{ names: ["c.txt"] }, { names: ["x.txt"] }]);
+  });
+  test("an end that leads to the same directory, but says that everything lies further behind", async () => {
+    const move = 60, inner = buildZip([script]).subarray(0, -22 - 47), last = buildZip([{ name, method, data: concat(noise(move - 31), inner) }]), at = last.length - 22;
+    const first = record([4, 0x06054b50], [4, 0], [2, 1], [2, 1], [4, 47], [4, at - 47 - move], [2, 22 + 1]);
+    expect(await readAll(concat(last.subarray(0, at), first, last.subarray(at), noise(1)))).toMatchObject({ broken: true, entries: [{ names: ["s"] }, { names: ["s", "x.js"] }, { content: "hidden" }] });
+  });
+  test("a 64-bit end that is not right in front", async () => {
+    const inner = buildZip([script], { before: at, large: true }).subarray(0, -42), outer = buildZip([{ name, method, data: concat(noise(9), inner) }], { large: true });
+    expect(await readAll(outer)).toMatchObject({ broken: false, entries: { length: 1 } });
+    new DataView(outer.buffer).setBigUint64(outer.length - 22 - 12, BigInt(at + inner.length - 56), true);
+    expect(await readAll(outer)).toMatchObject({ broken: true, entries: { length: 2 } });
+    expect((await readAll(outer)).entries.map((e) => e.content)).toContain("hidden");
+    outer[at + inner.length - 56] = 0; // some tools do not look at the signature
+    expect(await readAll(outer)).toMatchObject({ broken: true, entries: { length: 1 } });
+  });
+  test("an old end that says something else than the 64-bit one", async () => {
+    const first = buildZip([{ ...script, claims: { localName: "x.txt" } }]).subarray(0, -22), last = buildZip([{ name: "c.txt" }], { before: first.length, large: true }), view = new DataView(last.buffer);
+    view.setUint32(last.length - 10, 50, true);
+    view.setUint32(last.length - 6, first.length - 50, true);
+    expect(await readAll(concat(first, last))).toMatchObject({ broken: true, entries: [{ names: ["c.txt"] }, { names: ["x.js", "x.txt"] }] });
+  });
+  test("directories that call an entry by different names", async () => {
+    const one = buildZip([{ name: "x.js" }]), other = buildZip([{ name: "x.txt" }]), entry = one.length - 22 - 50, last = other.subarray(entry).slice();
+    new DataView(last.buffer).setUint32(last.length - 6, one.length, true);
+    expect(await readAll(concat(one, last))).toMatchObject({ broken: true, entries: [{ names: ["x.txt", "x.js"] }, { names: ["x.js"] }] });
+  });
+  test("many ends that lead to the same directory do not take long", async () => {
+    const zip = buildZip(TWO), at = zip.length - 22, size = new DataView(zip.buffer).getUint32(at + 12, true), ends = Array.from({ length: 9 }, (_, i) => record([4, 0x06054b50], [4, 0], [2, 2], [2, 2], [4, size + 22 * i], [4, i], [2, 22 * (8 - i)]));
+    expect(await open(concat(zip.subarray(0, at), ...ends), { entries: 10, bytes: 1 })).toMatchObject({ broken: true, more: true });
+  });
+  test("one that only a search would find is not followed, but reported", async () => {
+    const large = buildZip([script], { large: true }).subarray(-98);
+    for (const comment of [large.subarray(0, 56), large.subarray(56, 76)]) expect(await readAll(buildZip(TWO, { comment }))).toMatchObject({ broken: true, entries: { length: 2 } });
+  });
+  test("an entry behind the directory", async () => {
+    expect(await readAll(buildZip(TWO, { comment: buildZip([script]).subarray(0, -22 - 50) }))).toMatchObject({ broken: true, entries: [{}, {}, { names: ["x.js"], content: "hidden" }] });
+  });
+  test("many archives in a row, and the end of the last one is cut", async () => {
+    const one = buildZip([script]);
+    expect(await readAll(concat(one, one, one.subarray(0, -2)))).toMatchObject({ broken: true, entries: [{ content: "hidden" }, { content: "hidden" }, { content: "hidden" }] });
+  });
+  test("places that count what stands in front, though the end does not", async () => {
+    expect(await readAll(concat(noise(500), buildZip(TWO, { before: 500, directoryAt: 0 })))).toMatchObject({ broken: true, entries: [{ content: "stored" }, { size: 700 }] });
+  });
+  test("an entry that the one in front of it covers, for tools that read from front to back", async () => {
+    const hidden = buildZip([{ ...script, unlisted: true }]).subarray(0, -22), no = record([4, 0x04034b50], [8, 0], [8, 0], [4, 0], [2, 0], [2, 0xffff], [2, 0]);
+    const cover = (data: Uint8Array, method: number, sizesLater: number, next: Uint8Array) => {
+      const packed = concat(buildZip([{ name, method, data, sizesLater, unlisted: true }]).subarray(31, -22), next);
+      return buildZip([{ name, method, data, packed, claims: { listedPacked: packed.length, listedSize: method ? data.length : packed.length }, sizesLater: 16 }]);
+    };
+    for (const method of [0, 8]) for (const sizesLater of [12, 16, 20, 24]) {
+      const z = await open(cover(noise(50_000), method, sizesLater, hidden));
+      await z.read(0, 1000);
+      expect(z.archive).toMatchObject({ broken: true, entries: [{ names: ["s"] }, { names: ["x.js"] }] });
+      expect((await readAll(cover(noise(50_000), method, sizesLater, hidden))).entries.map((e) => e.names)).toEqual([["s"], ["x.js"]]);
+      expect(await readAll(cover(noise(50_000), method, sizesLater, no))).toMatchObject({ entries: { length: 1 } });
+    }
+    expect((await readAll(cover(noise((4 << 20) - 16 - 2), 0, 16, hidden), 1000)).entries.map((e) => e.names)).toEqual([["s"], ["x.js"]]);
+    expect((await readAll(buildZip([{ name, data: ascii("content"), sizesLater: 16, claims: { listedPacked: 1e9 } }]))).entries).toMatchObject([{ content: "content", broken: true }]);
+    expect(await readAll(buildZip([{ name, method, data: ascii("four"), sizesLater: 16, claims: { listedSize: 60 } }, script]))).toMatchObject({ broken: true, entries: [{ size: 60 }, { names: ["x.js"] }] });
+  });
+  test("sizes that should not be there", async () => {
+    const extra = record([2, 1], [2, 8], [8, 7]), data = ascii("content");
+    expect((await readAll(buildZip([{ name, data, extra }]))).entries).toMatchObject([{ broken: true, content: "content" }]);
+    expect((await readAll(buildZip([{ name, data, localExtra: extra }]))).entries).toMatchObject([{ broken: false, content: "content" }]);
+    const claims = { listedPacked: 3, listedSize: 3 };
+    expect(await readAll(buildZip([{ name, method, data, claims, sizesLater: 16 }]))).toMatchObject({ broken: true, entries: [{ content: "con" }] });
   });
 });
 
