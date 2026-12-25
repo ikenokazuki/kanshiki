@@ -22,6 +22,8 @@ createServer(async (request, response) => {
   response.setHeader("content-type", TYPES[path === "/" ? "html" : path.split(".").pop()] ?? "application/octet-stream");
   try {
     if (hidden && path === "/dist/model.bin") throw new Error("hidden");
+    if (path === "/silent.bin") return; // never answers
+    if (path === "/slow.bin") return response.write((await dist("model.bin")).subarray(0, 100_000)); // begins, and never ends
     if (path === "/cut.bin") return response.end((await dist("model.bin")).subarray(0, 100_000));
     if (path === "/bundled.js") return response.end((await dist("index.js")).toString().replaceAll("import.meta.url", "undefined")); // what some bundlers leave of it
     response.end(path === "/" ? PAGE : SCRIPTS[path] ?? await readFile(new URL(path.startsWith("/dist/") ? `..${path}` : `../test-results/built${path}`, import.meta.url)));

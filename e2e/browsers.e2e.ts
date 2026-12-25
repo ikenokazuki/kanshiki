@@ -82,7 +82,7 @@ test("the update command works in Node.js", async () => {
   const server = createServer((_, response) => { response.end(signed); }).listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
-    const args = [fileURLToPath(new URL("../dist/cli.js", import.meta.url)), to, "--from", `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, "--key", publicKey.export({ format: "jwk" }).x!];
+    const args = [fileURLToPath(new URL("../dist/cli.js", import.meta.url)), to, "--from", `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, `--key=${publicKey.export({ format: "jwk" }).x}`];
     expect((await promisify(execFile)("node", args)).stdout).toBe("Updated to model 2, which knows malware until 2024-10-18\n");
     expect(readFileSync(to).equals(signed.subarray(64))).toBe(true);
   } finally {
@@ -93,6 +93,7 @@ test("the update command works in Node.js", async () => {
 
 test("falls back to the model that came with it, and says when there is none", async ({ page }) => {
   for (const model of ["/nowhere.bin", "/cut.bin", "/"]) expect(await scan(page, suspicious, { name: "a.exe", model })).toMatchObject({ verdict: "threat", findings: [{ code: "suspicious-program" }], unchecked: [] });
+  for (const model of ["/silent.bin", "/slow.bin"]) expect(await scan(page, suspicious, { name: "a.exe", model, timeout: 6000 })).toMatchObject({ verdict: "threat", unchecked: [] });
   await page.request.get("/hide");
   for (const options of [{ model: "/nowhere.bin" }, {}]) expect(await scan(page, suspicious, { name: "a.exe", ...options })).toMatchObject({ verdict: "caution", unchecked: [{ reason: "no-model" }] });
 });

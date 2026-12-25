@@ -12,7 +12,7 @@ export interface ScanFileOptions {
   timeout?: number;
   /** Where worker.js and model.bin are served, if your bundler does not place them by itself. */
   worker?: string | URL;
-  /** Also for a newer model than the one that came with this version. If it cannot be read, that one is used. */
+  /** Also for a newer model than the one that came with this version. If it cannot be read, or not within a third of the timeout, that one is used. */
   model?: string | URL;
 }
 

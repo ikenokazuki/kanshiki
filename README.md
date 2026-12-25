@@ -74,7 +74,7 @@ Names in a report come from the file. Treat them as text, never as HTML. `descri
 | `name` | What the file is called. Needed for a `Blob`, because the name decides what a double click does |
 | `signal` | An `AbortSignal` that ends the scan, even before its turn has come |
 | `timeout` | Milliseconds, 30,000 if not given. What was found by then is still reported |
-| `worker`, `model` | Where `worker.js` and `model.bin` are served, if your bundler does not place them. If the model there cannot be read, the one that came with this version is used |
+| `worker`, `model` | Where `worker.js` and `model.bin` are served, if your bundler does not place them. If the model there cannot be read, or not within a third of the `timeout`, the one that came with this version is used |
 
 Each scan runs in a Web Worker of its own, which is ended afterwards. Scans wait for each other.
 

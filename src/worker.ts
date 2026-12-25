@@ -13,9 +13,10 @@ worker.onmessage = async ({ data: { file, name, timeout, models } }) => {
   let loaded: ReturnType<typeof unpackModel> | undefined;
   const load = async (signal: AbortSignal): Promise<Model> => {
     let problem: unknown = new Error("Nobody said where the model is");
-    for (const url of models) {
+    for (const [i, url] of models.entries()) {
       try {
-        const response = await fetch(url, { signal });
+        // An address that never answers must leave time for the next one.
+        const response = await fetch(url, { signal: i < models.length - 1 ? AbortSignal.timeout(timeout / 3) : signal });
         if (!response.ok) throw new Error(`${response.status} ${url}`);
         return await unpackModel(new Uint8Array(await response.arrayBuffer()));
       } catch (e) { problem = e; }
