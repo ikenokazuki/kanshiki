@@ -34,6 +34,8 @@ For comparison, on the same files and the same day:
 | file-scan | 52.4% | not measured on these: some were used in training |
 | [ClamAV](https://www.clamav.net/) 1.4.3, does not run in a browser. Its signatures were newer than the samples | 24.7% | 0 |
 
+ClamAV's number may surprise. Its 3.6 million official signatures were loaded, and it read every file without an error. It recognized all 25 samples of WannaCry, njRAT, AsyncRAT, DCRat and coin miners, but only 5 of 62 from 23 families of information stealers (file-scan: 20 and 35). In [a study by Splunk](https://www.splunk.com/en_us/blog/security/how-good-is-clamav-at-detecting-commodity-malware.html) from 2022, it recognized 60% of 416,561 samples of all kinds from the same source. We used its default settings and no signatures from others.
+
 ## Ordinary programs
 
 Publishers were divided before training. These are from the fifth that the model never saw.
