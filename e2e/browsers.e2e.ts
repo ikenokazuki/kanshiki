@@ -73,7 +73,7 @@ test("damaged and lying archives end with a reason", async ({ page }) => {
   const zip = buildZip([{ name: "a.exe", data: suspicious }, { name: "b.txt", data: ascii("x".repeat(5000)) }]), damaged = zip.slice();
   damaged.fill(0xff, 40, 400);
   expect(await scan(page, damaged, { name: "a.zip" })).toMatchObject({ unchecked: [{ reason: "broken" }] });
-  expect(await scan(page, zip.subarray(0, 300), { name: "a.zip" })).toMatchObject({ verdict: "unchecked", unchecked: [{ reason: "broken" }] });
+  expect(await scan(page, zip.subarray(0, 300), { name: "a.zip" })).toMatchObject({ verdict: "threat", findings: [{ code: "suspicious-program", path: ["a.zip", "a.exe"] }], unchecked: [{ reason: "broken" }] });
 });
 
 test("a scan that hangs, is given up or cannot start does not stop the next one", async ({ page }) => {

@@ -11,7 +11,7 @@ export interface File {
   method?: number;
   flags?: number;
   /** What the archive claims, where it differs from the truth: everywhere, in the entry's own header, or in the directory. */
-  claims?: { size?: number; localName?: string; localFlags?: number; localMethod?: number; localSize?: number; listedSize?: number; listedPacked?: number };
+  claims?: { size?: number; localName?: string; localFlags?: number; localMethod?: number; localSize?: number; listedSize?: number; listedPacked?: number | undefined };
   /** Writes the sizes not in front of the data but behind it, in a record of this length: 12, 16, 20 or 24. */
   sizesLater?: number;
   /** Stands in the archive, but not in its directory. */
@@ -32,6 +32,13 @@ export function record(...fields: [size: 1 | 2 | 4 | 8, value: number][]): Uint8
   return out;
 }
 
+/** Packs numbers without regard to bytes, the lowest bit first, as deflate data are written. */
+export function bits(...fields: [value: number, count: number][]): Uint8Array {
+  const all = fields.flatMap(([value, count]) => Array.from({ length: count }, (_, i) => value >> i & 1)), out = new Uint8Array(Math.ceil(all.length / 8));
+  all.forEach((bit, i) => { out[i >> 3]! |= bit << (i & 7); });
+  return out;
+}
+
 interface Shape {
   /** For archives whose places count the data in front of them. */
   before?: number;
@@ -39,10 +46,10 @@ interface Shape {
   large?: boolean;
   comment?: Uint8Array;
   /** What the end record claims, where it differs from the truth. */
-  count?: number; commentLength?: number; directorySize?: number;
+  count?: number; commentLength?: number; directorySize?: number; directoryAt?: number;
 }
 
-export function buildZip(files: File[], { before = 0, large = false, comment = new Uint8Array(), count = files.filter((f) => !f.unlisted).length, commentLength = comment.length, directorySize }: Shape = {}): Uint8Array<ArrayBuffer> {
+export function buildZip(files: File[], { before = 0, large = false, comment = new Uint8Array(), count = files.filter((f) => !f.unlisted).length, commentLength = comment.length, directorySize, directoryAt }: Shape = {}): Uint8Array<ArrayBuffer> {
   const locals: Uint8Array[] = [], central: Uint8Array[] = [];
   let at = before;
   for (const { name, data = new Uint8Array(), method = 8, sizesLater = 0, flags = sizesLater ? 8 : 0, claims = {}, extra = new Uint8Array(), localExtra = new Uint8Array(), unlisted = false, ...file } of files) {
@@ -65,6 +72,6 @@ export function buildZip(files: File[], { before = 0, large = false, comment = n
   return concat(
     ...locals, directory,
     ...(large ? [record([4, 0x06064b50], [8, 44], [2, 45], [2, 45], [4, 0], [4, 0], [8, count], [8, count], [8, directory.length], [8, at]), record([4, 0x07064b50], [4, 0], [8, end64], [4, 1])] : []),
-    record([4, 0x06054b50], [2, 0], [2, 0], [2, large ? 0xffff : count], [2, large ? 0xffff : count], [4, directorySize ?? (large ? 0xffffffff : directory.length)], [4, large ? 0xffffffff : at], [2, commentLength]), comment,
+    record([4, 0x06054b50], [2, 0], [2, 0], [2, large ? 0xffff : count], [2, large ? 0xffff : count], [4, directorySize ?? (large ? 0xffffffff : directory.length)], [4, directoryAt ?? (large ? 0xffffffff : at)], [2, commentLength]), comment,
   );
 }

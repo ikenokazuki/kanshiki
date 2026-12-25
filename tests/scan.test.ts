@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { deflateRawSync } from "node:zlib";
 import { unpackModel } from "../src/model.ts";
 import { scan } from "../src/scan.ts";
 import { ascii, buildPe, concat, noise, ORDINARY, SUSPICIOUS } from "./helpers/pe.ts";
@@ -81,7 +82,8 @@ describe("inside archives", () => {
   });
   test("believes the contents, not the stated size", async () => {
     expect(await check("a.zip", zip({ name: "a.txt", data: suspicious, claims: { size: 0 } }))).toMatchObject({ verdict: "threat", findings: [{ code: "disguised" }, { code: "suspicious-program" }], unchecked: [{ reason: "broken" }] });
-    expect(await check("a.zip", zip({ name: "a.exe", data: suspicious, claims: { size: 5e8 } }))).toMatchObject({ findings: [{ code: "program" }], unchecked: [{ reason: "too-large" }] });
+    expect(await check("a.zip", zip({ name: "a.exe", data: suspicious, claims: { size: 5e8 } }))).toMatchObject({ findings: [{ code: "suspicious-program" }], unchecked: [{ reason: "broken" }] });
+    expect(await check("a.zip", zip({ name: "b.zip", data: zip({ name: "a.exe", data: suspicious }), claims: { size: 5e8 } }))).toMatchObject({ findings: [{ code: "suspicious-program" }], unchecked: [{ reason: "broken" }] });
     expect(await check("a.zip", zip({ name: "a.exe", data: concat(ordinary, new Uint8Array(30 << 20)), claims: { size: 5e4 } }))).toMatchObject({ findings: [{ code: "program" }], unchecked: [{ reason: "too-large" }, { reason: "broken" }] });
   });
 });
@@ -98,12 +100,21 @@ describe("files hidden from scanners", () => {
     "in an archive whose comment is another archive": buildZip([EVIL], { comment: harmless }),
     "in an archive that calls itself empty": buildZip([EVIL], { count: 0, directorySize: 0 }),
     "behind a wrong size in the directory": zip({ ...EVIL, method: 0, claims: { listedSize: 3072 } }),
+    "in front of all that the directory mentions": zip({ ...EVIL, unlisted: true }, HARMLESS),
+    "between what the directory mentions": zip(HARMLESS, { ...EVIL, unlisted: true }, HARMLESS),
+    "behind all that the directory mentions": zip(HARMLESS, { ...EVIL, unlisted: true }),
+    "by one byte too many": zip({ ...EVIL, packed: concat(new Uint8Array(deflateRawSync(suspicious)), new Uint8Array(1)) }),
+    "between two archives": concat(harmless, zip({ ...EVIL, unlisted: true }, HARMLESS)),
+    "in what the directory calls a folder": zip({ ...EVIL, name: "folder/", method: 0, claims: { listedSize: 0, localName: EVIL.name as string } }),
   };
   for (const [how, archive] of Object.entries(hidden)) test(how, async () => { expect(await check("a.zip", archive)).toMatchObject(seen); });
 
-  test("entries that the directory does not mention are at least noticed", async () => {
-    for (const files of [[{ ...EVIL, unlisted: true }, HARMLESS], [HARMLESS, { ...EVIL, unlisted: true }], [HARMLESS, { ...EVIL, unlisted: true }, HARMLESS]]) {
-      expect(await check("a.zip", zip(...files))).toMatchObject({ verdict: "unchecked", unchecked: [{ reason: "broken", path: ["a.zip"] }] });
+  test("entries that only one of their two descriptions calls encrypted, or packed in an unusual way", async () => {
+    for (const [reason, one, other] of [["encrypted" as const, { flags: 1 }, { flags: 0 }], ["unsupported" as const, { method: 7 }, { method: 8 }]] as const) for (const [own, listed] of [[one, other], [other, one]]) {
+      const packed = new Uint8Array(deflateRawSync(suspicious)), { flags: localFlags = 0, method: localMethod = 8 } = own as { flags?: number; method?: number };
+      const report = await check("a.zip", zip({ ...EVIL, packed, method: 8, ...listed, claims: { localFlags, localMethod } }));
+      expect(report).toMatchObject({ verdict: "threat", findings: [{ code: "disguised" }, { code: "suspicious-program" }] });
+      expect(report.unchecked.map((u) => u.reason).sort()).toEqual(["broken" as const, reason].sort());
     }
   });
   test("two ends of the archive that name different directories", async () => {
@@ -134,6 +145,8 @@ describe("files hidden from scanners", () => {
     expect(await check("a.zip", zip({ name: concat(ascii("invoice.pdf"), Uint8Array.of(0xff, 0xff, 0xff), ascii(".js")) }))).toMatchObject({ verdict: "threat", findings: [{ code: "disguised" }] });
   });
   test("folders that are none", async () => {
+    expect(await check("a.zip", zip({ name: "folder/", method: 0, claims: { localSize: 5 } }))).toMatchObject({ verdict: "unchecked", unchecked: [{ reason: "broken", path: ["a.zip", "folder/"] }] });
+    expect(await check("a.zip", zip({ name: "folder/", method: 0, claims: { localName: "invoice.pdf.js" } }))).toMatchObject({ verdict: "threat", findings: [{ code: "disguised" }], unchecked: [{ reason: "broken" }] });
     expect(await check("a.zip", zip({ name: "chart.js/", method: 0 }, { name: "setup.exe\\", method: 0 }))).toEqual(NOTHING as never);
     expect(await check("a.zip", zip({ name: "setup.exe/", data: suspicious, claims: { size: 0 } }))).toMatchObject({ verdict: "threat" });
     expect(await check("a.zip", zip({ name: "invoice.pdf.js/.", data: text }))).toMatchObject({ verdict: "threat", findings: [{ code: "disguised" }] });
@@ -176,11 +189,13 @@ describe("limits", () => {
   }, 120_000);
   test("reads no more than 8 MB of directory", async () => {
     const files = Array.from({ length: 200 }, (_, i): File => ({ name: `${"x".repeat(50_000)}${i}.txt`, method: 0 }));
-    expect(await check("a.zip", zip({ name: "a.js" }, ...files))).toMatchObject({ verdict: "caution", findings: [{ code: "script" }], unchecked: [{ reason: "too-large", path: ["a.zip"] }] });
+    const report = await check("a.zip", zip({ name: "a.js" }, ...files));
+    expect(report).toMatchObject({ verdict: "caution", findings: [{ code: "script" }] });
+    expect(report.unchecked).toContainEqual({ reason: "too-large", path: ["a.zip"], count: 1 });
   });
   test("does not follow a long row of archives", async () => {
     const row = concat(zip({ name: "a.js" }), ...Array<Uint8Array>(5000).fill(zip()), zip({ name: "b.txt" })), start = performance.now();
-    expect(await check("a.zip", row)).toMatchObject({ verdict: "unchecked", unchecked: [{ reason: "broken", path: ["a.zip"] }] });
+    expect(await check("a.zip", row)).toMatchObject({ unchecked: [{ reason: "too-large", path: ["a.zip"] }] });
     expect(performance.now() - start).toBeLessThan(1000);
   });
   test("is not held up by hostile names or programs", async () => {

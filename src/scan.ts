@@ -86,21 +86,25 @@ export async function scan(file: Blob, { name, model, timeout = 30_000, onProgre
   const attempt = async <T>(item: Item, path: string[], work: () => Promise<T>): Promise<T | null> => {
     try { return await work(); } catch (e) {
       if (!(e instanceof Unreadable)) throw e;
-      if (e.reason === "broken") item.broken = true; else skip(e.reason, path);
+      skip(e.reason, path);
       return null;
     }
   };
 
-  /** Everything in it, or null if that is more than `max` or cannot be read. */
+  /** Everything in it, or null if that is more than `max` or cannot be read. The size that an archive states says little: tools do not mind if it is wrong. */
   const readAll = (item: Item, path: string[], max: number) => attempt(item, path, async () => {
-    const b = item.size > max ? null : await item.read(max + 1);
-    if (!b || b.length > max) throw new Unreadable("too-large");
+    const b = await item.read(max + 1);
+    if (b.length > max) throw new Unreadable("too-large");
     return b;
   });
 
   async function look(item: Item, path: string[]): Promise<void> {
     if (performance.now() > deadline) throw new TimeIsUp(path);
     const head = await attempt(item, path, () => item.read(HEAD_BYTES + 1)), whole = head !== null && head.length <= HEAD_BYTES;
+    if (!head?.length && item.names.every((n) => /[/\\]\.?$/.test(n))) { // a folder
+      if (item.broken) skip("broken", path);
+      return;
+    }
     // Beyond the head, the size that an archive states is not to be trusted. When nothing can be read, the names still tell something.
     const content = head ? contentKind(head, whole ? head.length : Math.max(item.size, MAX_PROGRAM)) : "other";
 
@@ -135,11 +139,12 @@ export async function scan(file: Blob, { name, model, timeout = 30_000, onProgre
     const inner = item.blob ? null : await readAll(item, path, MAX_NESTED - held), blob = item.blob ?? (inner && new Blob([inner as Uint8Array<ArrayBuffer>]));
     const archive = blob && await attempt(item, path, () => openZip(blob, budget));
     if (!archive) return;
-    if (archive.more) skip("too-large", path);
     held += inner?.length ?? 0;
     for (const entry of archive.entries) await look(entry, [...path, entry.names[0]!]);
     held -= inner?.length ?? 0;
-    if (archive.broken) item.broken = true; // reading the entries can bring it out
+    // Reading the entries can bring these out.
+    if (archive.more) skip("too-large", path);
+    if (archive.broken) item.broken = true;
   }
 
   try {
