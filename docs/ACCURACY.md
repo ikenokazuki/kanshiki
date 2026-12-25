@@ -54,10 +54,27 @@ One archive holds many programs, so false alarms could add up. They do not:
 
 | | False alarms | |
 |---|---|---|
-| One archive from each of 1,807 publishers that the model never saw | 6 | 0.33% (0.15 to 0.72) |
-| 66 larger archives of 30 to 150 MB, 16 of them with more than 100 programs | 0 | |
+| One archive from each of 1,805 publishers that the model never saw | 6 | 0.33% (0.15 to 0.72) |
+| 71 larger archives of 30 to 150 MB, 16 of them with more than 100 programs | 0 | |
 
-None of these archives was wrongly called broken. Neither was any of 1,189 other files of this format, such as Java and Python packages, nor any of the 659 Office documents in the test collection of Apache POI that are not damaged themselves. Outside a browser, on a small server, the usual archive took a tenth of a second and the slowest 4 seconds. In 160 of the 1,873, something was beyond the limits, usually a program larger than 30 MB, and was reported as not checked.
+None of these archives was wrongly called broken. Neither was any of 1,189 other files of this format, such as Java and Python packages, nor any of the 659 Office documents in the test collection of Apache POI that are not damaged themselves. In 162 of the 1,876, something was beyond the limits, usually a program larger than 30 MB, and was reported as not checked.
+
+Outside a browser, on a small server, the usual archive took 0.15 seconds and the slowest 5 seconds. In browsers on the same server, an archive of 54 MB with 18 programs took 1.6 seconds (WebKit) to 2.8 seconds (Firefox).
+
+A program that is cut off, for example because a download was interrupted, looks stranger to the model than a whole one. Of 710 ordinary programs, most of which the model had learned from, 4 raised an alarm when they were whole, and up to 42 (6%) when we cut them off. Such a program is always reported as damaged, too.
+
+## Archives that contradict themselves
+
+A ZIP archive describes each file twice, and tools differ in which description they believe. An attacker can use this to show one file to a scanner and another to the reader. So we built 38,000 archives with random contradictions, up to several at once: false sizes, names, methods and positions, files that the directory does not mention, more than one directory, missing and additional bytes. Each hides a harmless program that the model takes for malware. We unpacked them with 7-Zip 25.01, Info-ZIP UnZip 6.0, libarchive 3.8.7 (once by the directory and once from front to back), libzip 1.11.4 and Python.
+
+| | Archives |
+|---|---|
+| At least one tool got the program out | 28,414 |
+| – the library judged this program, too | 28,337 (99.7%) |
+| – it did not, but reported that something could not be checked | 77 |
+| – it reported nothing | **0** |
+
+Contradictions that nobody has thought of yet may still work.
 
 ## Names
 
@@ -71,4 +88,5 @@ The numbers are only worth something if this code calculates them exactly like t
 
 - Real phones, and Safari itself (WebKit, on which it is built, was tested)
 - Microsoft Defender on the same files
+- The tools built into Windows and macOS for opening ZIP archives
 - Malware for other systems, and anything that is not a Windows program

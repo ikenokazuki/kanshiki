@@ -17,7 +17,7 @@ Services with end-to-end encryption cannot scan what they carry: the server neve
 
 ZIP archives are opened, and so are archives inside them. What could not be checked is always listed, whatever the verdict.
 
-Some archives are built so that a scanner sees other files than the tool that unpacks them later. This library reads every version that a tool might see, and also reports such an archive as damaged (`broken`).
+Some archives are built so that a scanner sees other files than the tool that unpacks them later. This library reads every version that a tool might see, and also reports such an archive as damaged (`broken`). [How this was tested](docs/ACCURACY.md#archives-that-contradict-themselves).
 
 ## How good it is
 
@@ -25,9 +25,9 @@ Some archives are built so that a scanner sees other files than the tool that un
 |---|---|
 | Malware that arrived in November and December 2026 (292 Windows programs) | **153 recognized (52%)** |
 | Ordinary Windows programs from publishers the model never saw (4,342) | 20 false alarms (0.46%) |
-| Ordinary ZIP archives with Windows software (1,873) | 6 false alarms (0.32%) |
-| Added to your page | 17 KB, and 322 KB more when there is a program to judge (compressed) |
-| Time for a program of 10 MB | 0.3 to 0.7 seconds |
+| Ordinary ZIP archives with Windows software (1,876) | 6 false alarms (0.32%) |
+| Added to your page | 18 KB, and 322 KB more when there is a program to judge (compressed) |
+| Time for a program of 10 MB | 0.2 to 0.4 seconds in the browsers on our small server |
 
 **It misses about half of new malware.** Use it as one more pair of eyes where there would otherwise be none, not in place of the antivirus software on the computer. [How this was measured](docs/ACCURACY.md), and where it is weak.
 
@@ -103,7 +103,7 @@ const report = await scan(new Blob([await readFile("setup.exe")]), { name: "setu
 - It does not verify signatures. Signed malware is where it is weakest: it recognized 10 of 51.
 - Someone who has the model can shape a program so that it passes. This is true of every scanner that runs on the reader's side.
 
-Limits: 5 archives inside each other, which may take 64 MB together, 10,000 files, 512 MB unpacked in total.
+Limits: 5 archives inside each other, which may take 64 MB together, 10,000 files and folders, 512 MB unpacked in total.
 
 ## Browsers
 
