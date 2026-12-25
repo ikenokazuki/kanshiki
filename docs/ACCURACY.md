@@ -46,6 +46,8 @@ Publishers were divided before training. These are from the fifth that the model
 | from the catalogue of the Windows package manager | 0 of 752 | |
 | from GitHub releases | 20 of 3,590 | 0.56% |
 
+None of 200 widely used programs raised an alarm, among them 7-Zip, WinRAR, Notepad++, Steam and yt-dlp. The model had learned from many of their publishers, so this says little about software that it does not know.
+
 Many of the 20 are small tools by single developers. Very small programs without any description of themselves look suspicious to the model, too.
 
 Attack tools, cheats and piracy tools are not counted here. The model raised an alarm for 1 of 83.
