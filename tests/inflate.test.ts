@@ -6,8 +6,11 @@ import { bits } from "./helpers/zip.ts";
 
 const pack = (b: Uint8Array, options: Parameters<typeof deflateRawSync>[1] = {}) => new Uint8Array(deflateRawSync(b, options));
 const words = Uint8Array.from({ length: 70_000 }, (_, i) => 97 + (i * i >> 7) % 23);
-/** Each needs another part of the format: nothing, one byte, long and short distances, the longest match, data that do not get smaller. */
-const DATA = [new Uint8Array(), ascii("x"), ascii("abcabcabcabcabcabcabc"), new Uint8Array(100_000), words, concat(words.slice(0, 40_000), noise(3000), words.slice(0, 40_000)), noise(200_000)];
+/** Half of it repeats bytes from 4, 12, 28 ... bytes before, each distance half as often as the one before it. So the codes of the rare ones get long. */
+const rare = noise(64_000);
+for (let i = 1; i < 8000; i++) { const from = 8 * (i - (i & -i)) + 4; rare.copyWithin(8 * i, from, from + 4); }
+/** Each needs another part of the format: nothing, one byte, long and short distances, the longest match, long codes, data that do not get smaller. */
+const DATA = [new Uint8Array(), ascii("x"), ascii("abcabcabcabcabcabcabc"), new Uint8Array(100_000), words, concat(words.slice(0, 40_000), noise(3000), words.slice(0, 40_000)), rare, noise(200_000)];
 const WAYS = [{ level: 0 }, { level: 1 }, { level: 9 }, { strategy: Z.Z_FIXED }, { strategy: Z.Z_HUFFMAN_ONLY }, { strategy: Z.Z_RLE }, { windowBits: 9, memLevel: 1 }];
 
 describe("unpacks", () => {
@@ -41,7 +44,7 @@ describe("gives back what came before", () => {
     }
   });
   test("damage", () => {
-    const first = pack(ascii("before "), { finishFlush: Z.Z_SYNC_FLUSH }); // ends in the middle, at a full byte
+    const first = pack(ascii("before ".repeat(8)), { finishFlush: Z.Z_SYNC_FLUSH }); // ends in the middle, at a full byte
     /** A block with codes of its own, of one bit each, for the values from `first` to `last` and for one distance. Only two lengths can be written: ONE, and a row of zeros. */
     const ONE: [number, number] = [0, 2], zeros = (n: number): [number, number][] => [[2, 2], [n - 11, 7]];
     const own = (first: number, last: number, distance: [number, number], ...data: [number, number][]) => bits([1, 1], [2, 2], [last - 256, 5], [0, 5], [14, 4], [0, 6], [2, 3], [0, 42], [2, 3],
@@ -51,7 +54,9 @@ describe("gives back what came before", () => {
       "a kind of block that does not exist": Uint8Array.of(7, 0, 0, 0),
       "a stored block with a wrong length": Uint8Array.of(1, 5, 0, 5, 0, 0, 0),
       "more codes than possible": Uint8Array.of(5, 0, 0x92, 0x24, 0x49, 0x92, 0x24, 0x49, 0x92, 0x24),
+      "more values than codes": own(254, 256, ONE, [0, 1]),
       "a repeated length without one before it": Uint8Array.of(4, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0),
+      "a length that does not exist": bits([1, 1], [1, 2], [99, 8], [0, 40]),
       "a distance beyond the start": Uint8Array.of(3, 0x5e, 0, 0, 0, 0),
       "a length that has no code": own(255, 256, [3, 2], [1, 1]),
       "a value that has no code": own(256, 256, ONE, [1, 1]),
