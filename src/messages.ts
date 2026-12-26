@@ -1,5 +1,6 @@
 /** Short sentences for people who are about to open a file. They never say that a file is safe, because a scan cannot know that. */
-import type { Finding, Report, Unchecked } from "./scan.ts";
+import { sentences } from "./rules.ts" with { type: "macro" };
+import type { Report } from "./scan.ts";
 
 export type Language = "en" | "ja";
 export interface Message { title: string; lines: string[] }
@@ -8,10 +9,18 @@ const TITLES: Record<Report["verdict"], Record<Language, string>> = {
   threat: { en: "This may be malware. Do not open it.", ja: "危険なファイルの疑いがあります。開かないでください。" },
   caution: { en: "Opening this can run a program. Open it only if you expected it and know who sent it.", ja: "開くとプログラムが動くことがあります。心当たりのある相手からの、予定どおりのファイルのときだけ開いてください。" },
   unchecked: { en: "Part of this could not be checked.", ja: "確かめられなかった部分があります。" },
-  "nothing-found": { en: "Nothing unusual about its name and type. Whether its contents are safe was not checked.", ja: "名前と種類に、不自然な点はありませんでした。中身が安全かどうかは確かめていません。" },
+  "nothing-found": { en: "Nothing unusual about its name and type. Whether its contents are safe is not known.", ja: "名前と種類に、不自然な点はありませんでした。中身が安全かどうかは分かりません。" },
 };
 
-const LINES: Record<Finding["code"] | Unchecked["reason"], Record<Language, string>> = {
+/** If nothing was found but what pages do. */
+const PAGE: Record<Language, string> = {
+  en: "This page behaves like pages that trick people. Open it only if you expected it and know who sent it, and do not do what it tells you.",
+  ja: "人をだますページと同じ動きがあります。心当たりのある相手からの、予定どおりのファイルのときだけ開き、書いてある操作はしないでください。",
+};
+
+const RULES: Record<string, Record<Language, string>> = sentences();
+const LINES: Record<string, Record<Language, string>> = {
+  ...RULES,
   "suspicious-program": { en: "resembles known malware", ja: "既知のウイルスに似ています" },
   disguised: { en: "hides behind its name that it can run", ja: "開くと動くファイルなのに、名前で別の種類に見せかけています" },
   program: { en: "is a program", ja: "プログラムです" },
@@ -40,13 +49,13 @@ function visible(name: string): string {
 
 export function describe(report: Report, language: Language, now = Date.now()): Message {
   const { knowsUntil } = report, known = knowsUntil !== undefined && now - Date.parse(knowsUntil) <= OLD_AFTER;
-  const line = ({ path, count, key }: { path: string[]; count: number; key: keyof typeof LINES }) => {
-    const where = path.map(visible).join(" › ");
-    if (language === "ja") return `「${where}」${count > 1 ? `ほか ${count - 1} 件` : ""}: ${LINES[key].ja}`;
-    return `“${where}” ${LINES[key].en}${count > 1 ? ` (and ${count - 1} more)` : ""}`;
+  const line = ({ path, count, key }: { path: string[]; count: number; key: string }) => {
+    const where = path.map(visible).join(" › "), what = LINES[key]?.[language] ?? key;
+    if (language === "ja") return `「${where}」${count > 1 ? `ほか ${count - 1} 件` : ""}: ${what}`;
+    return `“${where}” ${what}${count > 1 ? ` (and ${count - 1} more)` : ""}`;
   };
   return {
-    title: TITLES[report.verdict][language],
+    title: (report.findings.length && report.findings.every((f) => f.code in RULES) ? PAGE : TITLES[report.verdict])[language],
     lines: [...report.findings.map((f) => line({ ...f, key: f.code })), ...report.unchecked.map((u) => line({ ...u, key: u.reason })), ...(knowsUntil !== undefined && !known ? [OLD[language](knowsUntil)] : [])],
   };
 }

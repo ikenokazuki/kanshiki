@@ -1,0 +1,22 @@
+name: Something does not work
+description: An error, a wrong sentence, or a browser or bundler in which it fails（不具合。日本語でもかまいません）
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repeat
+    attributes:
+      label: How can we repeat it?
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Version of file-scan, browser and bundler
+    validations:
+      required: true

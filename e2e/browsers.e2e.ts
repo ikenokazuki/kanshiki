@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -14,7 +14,7 @@ import { release } from "../scripts/release.ts";
 import type { ScanFileOptions } from "../src/index.ts";
 import type { Report } from "../src/scan.ts";
 import { ascii, concat, EXAMPLES, noise } from "../tests/helpers/pe.ts";
-import { buildZip, type File } from "../tests/helpers/zip.ts";
+import { buildZip, type File, utf8 } from "../tests/helpers/zip.ts";
 
 type Options = Omit<ScanFileOptions, "signal"> & { abortAfter?: number };
 const expected = JSON.parse(readFileSync(new URL("../tests/fixtures/features.json", import.meta.url), "utf8")) as Record<string, { score: number; features: Record<string, number> }>;
@@ -128,10 +128,76 @@ test("giving up takes effect at once, even while other scans come first", async 
   expect(await scan(page, ordinary, { name: "c.exe" })).toMatchObject({ unchecked: [] });
 });
 
+test("the demo works without a network, and shows names as text", async ({ page, context }) => {
+  const outside: string[] = [];
+  page.on("request", (r) => { if (!/^(?:http:\/\/127\.0\.0\.1:4173|blob:http:\/\/127\.0\.0\.1:4173)\//.test(r.url())) outside.push(r.url()); });
+  await page.goto("/demo/");
+  await expect(page.locator("meta[http-equiv=content-security-policy]")).toHaveCount(2); // everything is loaded
+  expect(await page.evaluate(() => fetch("/asked").then(() => "sent", () => "blocked"))).toBe("blocked");
+  expect(await page.evaluate(() => new Promise((done) => { const script = Object.assign(document.createElement("script"), { src: "/page.js", onload: () => done("loaded"), onerror: () => done("blocked") }); document.head.append(script); }))).toBe("blocked");
+  await context.setOffline(true);
+
+  for (const [button, title] of [["ordinary note", "Nothing unusual"], ["contradicts itself", "This may be malware"], ["dressed up", "This may be malware"], ["run a command", "This page behaves like pages that trick people"]] as const) {
+    await page.getByRole("button", { name: button }).click();
+    await expect(page.getByRole("article").first().getByRole("heading")).toContainText(title);
+  }
+  const name = "<img src=x onerror=document.title='run'>.exe";
+  await page.setInputFiles("#file", { name, mimeType: "application/octet-stream", buffer: Buffer.from(suspicious) });
+  const first = page.getByRole("article").first();
+  await expect(first).toContainText(name);
+  await expect(first.getByRole("heading")).toContainText("This may be malware");
+  await first.getByText("Was this a false alarm?").click();
+  const text = first.getByRole("textbox");
+  await expect(text).toHaveValue(new RegExp(createHash("sha256").update(suspicious).digest("hex")));
+  await expect(text).not.toHaveValue(/onerror/);
+
+  await page.getByRole("button", { name: "日本語" }).click();
+  await expect(first.getByRole("heading")).toContainText("開かないでください");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("危険なファイルを、どこにも送らずに見つけます");
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["hello"], "dropped.js"));
+    document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  });
+  await expect(first).toContainText("dropped.js");
+  expect(await page.title()).toBe("file-scan – 危険なファイルを、どこにも送らずに見つけます");
+  expect(outside).toEqual([]);
+});
+
+test("hostile pages do not hold it up or break it", async ({ page, browserName }) => {
+  const slow = await page.evaluate(async () => {
+    const { scanFile } = window as unknown as { scanFile: (file: Blob, o: ScanFileOptions) => Promise<Report> };
+    const fill = (s: string) => s.repeat((10 << 20) / new Blob([s]).size - 100), name = "a.html", times: [number, string, Report][] = [];
+    for (const start of ["<", "<a ", "<a '", "<!--", "<p>", "&#", '<script>"aaaaaaaaaaaaaaaa']) await one(fill(start));
+    for (const [start, more] of [["<p>", "a"], ["<p>", " "], ["<p>é", "é"], ["<p>あ", " "], ["<p>a", "\u0301\u0323"], ["<p>", "\ufdfa"], ["<svg>", "<script></script>"], ["<script>", "%c3x"], ["<script>", "\n"], ['<script>"', "a"], ['<script>"', "%41"], ["<script>[", "80,"], ['<a href="', "a"], ["<a ", "= "], ['<a href="data:application/zip;base64,', "QUFB"], [`${"a".repeat(50)}\n`, " "]] as const) await one(start + fill(more));
+    return times.sort((a, b) => b[0] - a[0]);
+    async function one(text: string) { const t = performance.now(), report = await scanFile(new Blob([text]), { name }); times.push([performance.now() - t, text.slice(0, 30), report]); }
+  });
+  console.log(`${browserName}: slowest hostile page of 10 MB ${slow[0]![0].toFixed(0)} ms (${slow[0]![1]})`);
+  for (const [ms, start, { unchecked }] of slow) expect([start, ms < 20_000, unchecked]).toEqual([start, true, []]);
+});
+
+test("the time does not grow faster than the page", async ({ page }) => {
+  // Small pieces, put together at random and repeated. A page of this size takes a few milliseconds, or seconds if something is read again and again.
+  expect(await page.evaluate(() => {
+    const { readPage } = (window as unknown as { numbers: typeof import("./numbers.ts") }).numbers, slow: string[] = [];
+    const pieces = ["<", "</", ">", "/", "<script>", "</script>", "</script", "<svg>", "<svg><script>", "<style>", "<title>", "<![CDATA[", "]]>", "<!--", "-->", "<a ", "href=", "srcdoc=", "data:;base64,", '"', "'", "=", " ", "\n", "\\", "&", "&#", "&amp;", "%", "%c3", "\\x41", '"+"', ",", "65,", "0x41,", "aaaaaaaaaaaaaaaa", "x:", "é", "あ", "\u0301\u0323", "\ufdfa"];
+    let x = 1;
+    const next = (n: number) => (x = x * 48271 % 2147483647) % n, some = (most: number) => Array.from({ length: 1 + next(most) }, () => pieces[next(pieces.length)]!).join("");
+    for (let i = 0; i < 1500 && slow.length < 3; i++) {
+      const start = some(2), unit = some(3), source = start + unit.repeat(100_000 / unit.length) + some(2), t = performance.now();
+      readPage(source, i % 2 > 0);
+      if (performance.now() - t > 500) slow.push(`${start} then ${unit}`);
+    }
+    return slow;
+  })).toEqual([]);
+});
+
 test("is quick enough", async ({ page, browserName }) => {
   const program = await scan(page, concat(suspicious, noise(10e6)), { name: "a.exe" });
   const many = await scan(page, buildZip(Array.from({ length: 10_000 }, (_, i): File => ({ name: `${i}.txt`, data: ascii(`${i}`) }))), { name: "a.zip" });
   const bomb = await scan(page, buildZip([{ name: "a.txt", data: new Uint8Array(200e6) }]), { name: "a.zip" });
-  console.log(`${browserName}: program of 10 MB ${program.ms.toFixed(0)} ms, archive of 10,000 files ${many.ms.toFixed(0)} ms, 200 MB packed into 200 KB ${bomb.ms.toFixed(0)} ms`);
-  expect([program.unchecked, many.unchecked, bomb.unchecked]).toEqual([[], [], []]);
+  const long = await scan(page, utf8(`<p class="a">Some <b>words</b> &amp; more</p><script>f("a", 1)</script>\n`.repeat(140_000)), { name: "a.html" });
+  console.log(`${browserName}: page of 10 MB ${long.ms.toFixed(0)} ms, program of 10 MB ${program.ms.toFixed(0)} ms, archive of 10,000 files ${many.ms.toFixed(0)} ms, 200 MB packed into 200 KB ${bomb.ms.toFixed(0)} ms`);
+  expect([long.unchecked, program.unchecked, many.unchecked, bomb.unchecked]).toEqual([[], [], [], []]);
 });

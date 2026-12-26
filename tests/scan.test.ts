@@ -40,6 +40,22 @@ describe("a file on its own", () => {
   });
 });
 
+describe("web pages and SVG images", () => {
+  const trick = `<button onclick="navigator.clipboard.writeText('echo hello')">Copy</button><p>Press Win + R, then Ctrl + V</p>`, found = { verdict: "caution", findings: [{ code: "asks-to-run-command", level: "caution", count: 1 }], unchecked: [] };
+  test("says what a page does", async () => {
+    for (const name of ["a.html", "a.HTM", "a.xhtml", "a.shtm", "a.svg", "a.html. "]) expect(await check(name, utf8(trick))).toMatchObject(found);
+    expect(await check("a.zip", zip({ name: "b/a.html", data: utf8(trick) }))).toMatchObject({ ...found, findings: [{ path: ["a.zip", "b/a.html"] }] });
+    expect(await check("a.html", new Uint8Array(Buffer.from(`\uFEFF${trick}`, "utf16le")))).toMatchObject(found);
+  });
+  test("finds nothing in ordinary pages, or in what does not open as a page", async () => {
+    expect(await check("a.html", utf8(`<h1>Shortcuts</h1><p>Press Win + R, then Ctrl + V</p>`))).toEqual(NOTHING as never);
+    for (const name of ["a.txt", "a.md", "html"]) expect(await check(name, utf8(trick))).toEqual(NOTHING as never);
+  });
+  test("says when a page is too large", async () => {
+    expect(await check("a.html", concat(utf8(trick), new Uint8Array(10 << 20)))).toEqual({ verdict: "unchecked", findings: [], unchecked: [{ reason: "too-large", path: ["a.html"], count: 1 }] });
+  });
+});
+
 describe("what could not be checked", () => {
   test("a model that does not load is not mistaken for a good result", async () => {
     const report = await check("a.exe", suspicious, { model: () => Promise.reject(new Error("404")) });
@@ -49,6 +65,11 @@ describe("what could not be checked", () => {
   test("programs that are too large or damaged", async () => {
     expect(await check("a.exe", concat(ordinary, new Uint8Array(31 << 20)))).toMatchObject({ findings: [{ code: "program" }], unchecked: [{ reason: "too-large" }] });
     expect(await check("a.exe", suspicious.subarray(0, 110))).toMatchObject({ findings: [{ code: "program" }], unchecked: [{ reason: "broken" }] });
+  });
+  test("what is known so far includes it", async () => {
+    const reports: unknown[] = [], report = await check("a.zip", zip({ name: "b.7z", data: text }, { name: "c.js", data: text }), { onProgress: (r) => reports.push(r) });
+    expect(reports).toHaveLength(2);
+    expect(reports[1]).toEqual(report);
   });
   test("other archives", async () => {
     for (const [name, data] of [["a.7z", ascii("7z\xbc\xaf\x27\x1c......")], ["a.zip", ascii("7z\xbc\xaf\x27\x1c......")], ["a.rar", text], ["photo.jpg", ascii("Rar!\x1a\x07......")]] as const) {

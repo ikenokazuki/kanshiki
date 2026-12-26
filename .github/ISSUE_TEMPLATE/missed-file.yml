@@ -1,0 +1,32 @@
+name: Missed file
+description: A dangerous file was not reported（見逃し。日本語でもかまいません）
+labels: [missed]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never attach the file or link to it.** About half of new malware is missed, so one more Windows program tells us little. Most useful are web pages with a trick that no rule describes.
+        If an archive passed without a word although a common tool unpacks it, please report it privately instead, as described in SECURITY.md.
+  - type: input
+    id: sha256
+    attributes:
+      label: SHA-256 of the file
+    validations:
+      required: true
+  - type: textarea
+    id: does
+    attributes:
+      label: What it does, and how you know
+      description: A public description is best.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: What was reported instead
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of file-scan, or the service where you saw it

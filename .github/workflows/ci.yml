@@ -1,0 +1,32 @@
+name: ci
+
+# Also for pull requests from others. They get no secrets and cannot write anything, so it must stay "pull_request".
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: ${{ !github.event.repository.private }} # minutes are free only in public repositories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Bun
+        run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run typecheck
+      - run: bun run test
+      - run: python3 -m unittest discover --start-directory follow --pattern test_software.py
+      - run: bunx playwright install --with-deps
+      - run: bun run test:e2e

@@ -1,7 +1,9 @@
 import { contentKind, extension, HEAD_BYTES, nameKind } from "./kind.ts";
 import { type Model, score } from "./model.ts";
 import { isDisguised, RUNS } from "./name.ts";
+import { type Condition, decodePage, matches, PAGES, readPage } from "./page.ts";
 import { features } from "./pe.ts";
+import { published } from "./rules.ts" with { type: "macro" };
 import { type Budget, openZip, Unreadable } from "./zip.ts";
 
 export interface Report {
@@ -18,9 +20,10 @@ export interface Report {
 export interface Finding {
   /**
    * suspicious-program: a Windows program that resembles known malware. disguised: the name hides what a double click does.
-   * The others say what kind of file it is: opening it runs something.
+   * program, script, shortcut, disk-image: opening it runs something.
+   * All others are the names of rules (see rules/) for what web pages and SVG images do. There can be new ones in every version.
    */
-  code: "suspicious-program" | "disguised" | "program" | "script" | "shortcut" | "disk-image";
+  code: "suspicious-program" | "disguised" | "program" | "script" | "shortcut" | "disk-image" | (string & {});
   level: "threat" | "caution";
   /** The first file it concerns: the name of the scanned file, then the way through the archives. */
   path: string[];
@@ -47,7 +50,10 @@ export interface ScanOptions {
 const MB = 1 << 20;
 /** The false alarms were measured on programs up to this size. */
 const MAX_PROGRAM = 30 * MB;
+const MAX_PAGE = 10 * MB;
 const MAX_DEPTH = 5, MAX_ENTRIES = 10_000, MAX_NESTED = 64 * MB, MAX_UNPACKED = 512 * MB;
+
+const RULES: { id: string; all: Condition[] }[] = published();
 
 /** A file on its own, or one inside an archive: see Entry in zip.ts. */
 interface Item {
@@ -83,7 +89,9 @@ export async function scan(file: Blob, { name, model, timeout = 30_000, onProgre
   };
   const skip = (reason: Unchecked["reason"], path: string[]) => {
     const known = unchecked.get(reason);
-    if (known) known.count++; else unchecked.set(reason, { reason, path, count: 1 });
+    if (known) { known.count++; return; }
+    unchecked.set(reason, { reason, path, count: 1 });
+    onProgress?.(report());
   };
   /** Runs `work`. If the file cannot be read, notes why and returns null. */
   const attempt = async <T>(item: Item, path: string[], work: () => Promise<T>): Promise<T | null> => {
@@ -120,6 +128,17 @@ export async function scan(file: Blob, { name, model, timeout = 30_000, onProgre
     if (suspicious) find("suspicious-program", path);
     const named = item.names.map(nameKind), kind = [content, ...named].find((k) => RUNS.has(k));
     if (kind && disguise === undefined && !suspicious) find(kind === "windows-program" ? "program" : kind as Finding["code"], path);
+
+    const xml = item.names.map((n) => PAGES.get(extension(n))).find((x) => x !== undefined);
+    if (head?.length && xml !== undefined) {
+      const b = await readAll(item, path, MAX_PAGE);
+      let met: typeof RULES = [];
+      try {
+        const page = b && readPage(decodePage(b), xml);
+        if (page) met = RULES.filter(({ all }) => matches(all, page));
+      } catch { item.broken = true; } // a page that exceeds what the browser can hold must not end the scan
+      for (const { id } of met) find(id, path);
+    }
 
     // Tools find an archive by its end, whatever stands in front.
     if (content === "zip" || head?.length && content !== "archive" && item.names.some((n) => extension(n) === "zip")) await lookInside(item, path);

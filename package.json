@@ -36,6 +36,7 @@
   "packageManager": "bun@1.5.0",
   "scripts": {
     "build": "bun run scripts/build.ts",
+    "demo": "bun run build && echo http://127.0.0.1:4173/demo/ && node e2e/server.mjs",
     "test": "bun test tests/",
     "test:follow": "python3 -m unittest discover follow",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",

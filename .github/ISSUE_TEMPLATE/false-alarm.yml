@@ -1,0 +1,36 @@
+name: False alarm
+description: An ordinary file was reported（誤った警告。日本語でもかまいません）
+labels: [false alarm]
+body:
+  - type: markdown
+    attributes:
+      value: Please do not attach the file. We get it ourselves from the address you give.
+  - type: input
+    id: software
+    attributes:
+      label: Name and version of the software
+    validations:
+      required: true
+  - type: input
+    id: address
+    attributes:
+      label: Where you got it
+      description: The official address. If the file is not public, such as a report or an invoice, write which program made it.
+    validations:
+      required: true
+  - type: input
+    id: sha256
+    attributes:
+      label: SHA-256 of the file
+      description: "Windows: certutil -hashfile <file> SHA256. macOS: shasum -a 256 <file>. Linux: sha256sum <file>."
+  - type: textarea
+    id: report
+    attributes:
+      label: What was reported
+      description: The report, or the sentences you saw. Remove names that are private.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of file-scan, or the service where you saw it

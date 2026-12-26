@@ -1,0 +1,17 @@
+# Ordinary Windows software that the model should know, so that it is not reported by mistake.
+#
+# One line for each product:   publisher | product | address
+#
+# - The address begins with https:// and belongs to the publisher. It is a repository on GitHub with releases,
+#   or an address that always gives the newest version of the program (.exe, .dll, .msi or .zip).
+# - Not in winget (https://github.com/microsoft/winget-pkgs): what is there is collected already.
+# - No attack tools, game cheats or piracy tools. They are made of the same parts as malware.
+# - Lines are in alphabetical order.
+#
+# Please send addresses only: no files, and no numbers calculated from them. We download each program ourselves, into a
+# container without network, and at most three products of one publisher in a week. If the model in use finds one clearly
+# malicious, it is not dropped silently: a person looks at it first.
+#
+# Nothing is collected from this list yet. That comes with the weekly learning.
+#
+# Example Inc. | Example Editor | https://github.com/example/editor

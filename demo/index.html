@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark">
+<!-- With this, the browser itself keeps the page from connecting to anyone else. demo.js forbids the rest as soon as everything is loaded. -->
+<meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>file-scan – find dangerous files without sending them anywhere</title>
+<meta name="description" content="Checks a file inside your browser before you open it. Nothing is sent.">
+<link rel="stylesheet" href="demo.css">
+<script type="module" src="demo.js" blocking="render"></script>
+</head>
+<!-- Everything is here in English and Japanese. demo.css hides the language that is not that of the page. -->
+<body>
+<header>
+  <b>file-scan</b>
+  <nav aria-label="Language"><button type="button" lang="en" value="en">English</button> <button type="button" lang="ja" value="ja">日本語</button></nav>
+</header>
+<main>
+  <h1><span lang="en">Find dangerous files without sending them anywhere</span><span lang="ja">危険なファイルを、どこにも送らずに見つけます</span></h1>
+  <div id="drop">
+    <p><span lang="en">Drop a file here. It is checked inside your browser and never leaves your device.</span><span lang="ja">ここにファイルを落としてください。検査はブラウザの中で行い、ファイルは端末の外に出ません。</span></p>
+    <label class="button"><input type="file" id="file" multiple><span lang="en">Choose a file</span><span lang="ja">ファイルを選ぶ</span></label>
+  </div>
+  <h2><span lang="en">Or try a harmless example</span><span lang="ja">無害な見本で試す</span></h2>
+  <ul id="examples">
+    <li><button type="button" value="disguised"><span lang="en">A program dressed up as a PDF</span><span lang="ja">PDF に見せかけたプログラム</span></button></li>
+    <li><button type="button" value="page"><span lang="en">A page that wants you to run a command</span><span lang="ja">コマンドを実行させようとするページ</span></button></li>
+    <li><button type="button" value="contradiction"><span lang="en">An archive that contradicts itself</span><span lang="ja">つじつまの合わない ZIP</span></button></li>
+    <li><button type="button" value="ordinary"><span lang="en">An ordinary note</span><span lang="ja">普通のメモ</span></button></li>
+  </ul>
+  <progress id="busy" hidden></progress>
+  <div id="results" aria-live="polite"></div>
+  <h2><span lang="en">Good to know</span><span lang="ja">知っておいてほしいこと</span></h2>
+  <p><span lang="en">It misses about half of new malware. It is one more pair of eyes, not a replacement for the antivirus software on your computer, and it never says that a file is safe. <a href="https://github.com/ikenokazuki/file-scan/blob/main/docs/ACCURACY.md">How this was measured</a></span><span lang="ja">新しいウイルスのおよそ半分は見逃します。目を 1 つ増やすためのもので、パソコンのウイルス対策ソフトの代わりにはなりません。「安全です」とは決して言いません。<a href="https://github.com/ikenokazuki/file-scan/blob/main/docs/ACCURACY.md">測り方（英語）</a></span></p>
+  <details>
+    <summary><span lang="en">How can I be sure that nothing is sent?</span><span lang="ja">本当に送っていないか、確かめるには</span></summary>
+    <ul lang="en">
+      <li>Turn off your network and check another file. It still works, because everything was loaded together with this page.</li>
+      <li>Open the developer tools of your browser (F12), choose Network, and check a file. Nothing new appears but addresses that begin with <code>blob:</code>. Those are inside your browser.</li>
+      <li>Read <a href="demo.js">the program of this page</a>. Once all is loaded, it tells the browser to block every connection.</li>
+    </ul>
+    <ul lang="ja">
+      <li>通信を切ってから、別のファイルを調べてみてください。必要なものはこのページと一緒に読み込んであるので、そのまま動きます。</li>
+      <li>ブラウザの開発者ツール（F12）で「ネットワーク」を開き、ファイルを調べてみてください。増えるのは <code>blob:</code> で始まる行だけです。これはブラウザの中のもので、外へは出ません。</li>
+      <li><a href="demo.js">このページのプログラム</a>を読めます。すべて読み込んだあとは、どこへの通信も止めるよう、ブラウザに伝えています。</li>
+    </ul>
+  </details>
+</main>
+<footer>
+  <p><span lang="en">Add it to your own service, or write a rule for a new trick: </span><span lang="ja">自分のサービスに組み込む、新しい手口の規則を書く: </span><a href="https://github.com/ikenokazuki/file-scan">GitHub</a></p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,24 @@
+name: Idea for a rule
+description: Something that pages do when they trick people（規則の提案。日本語でもかまいません）
+labels: [rule]
+body:
+  - type: markdown
+    attributes:
+      value: You can also send the rule itself. It is one file, and rules/README.md says how to write it. Nothing from real attacks, please.
+  - type: textarea
+    id: does
+    attributes:
+      label: What does the page do?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where is it described?
+      description: A public address
+    validations:
+      required: true
+  - type: textarea
+    id: ordinary
+    attributes:
+      label: Which ordinary pages do something similar?
