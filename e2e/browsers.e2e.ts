@@ -153,7 +153,7 @@ test("the demo works without a network, and shows names as text", async ({ page,
 
   await page.getByRole("button", { name: "日本語" }).click();
   await expect(first.getByRole("heading")).toContainText("開かないでください");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("危険なファイルを、どこにも送らずに見つけます");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("危険なファイルを、どこにも送らずに見つけます", { useInnerText: true }); // without what is hidden
   await page.evaluate(() => {
     const data = new DataTransfer();
     data.items.add(new File(["hello"], "dropped.js"));
@@ -181,7 +181,7 @@ test("the time does not grow faster than the page", async ({ page }) => {
   // Small pieces, put together at random and repeated. A page of this size takes a few milliseconds, or seconds if something is read again and again.
   expect(await page.evaluate(() => {
     const { readPage } = (window as unknown as { numbers: typeof import("./numbers.ts") }).numbers, slow: string[] = [];
-    const pieces = ["<", "</", ">", "/", "<script>", "</script>", "</script", "<svg>", "<svg><script>", "<style>", "<title>", "<![CDATA[", "]]>", "<!--", "-->", "<a ", "href=", "srcdoc=", "data:;base64,", '"', "'", "=", " ", "\n", "\\", "&", "&#", "&amp;", "%", "%c3", "\\x41", '"+"', ",", "65,", "0x41,", "aaaaaaaaaaaaaaaa", "x:", "é", "あ", "\u0301\u0323", "\ufdfa"];
+    const pieces = ["<", "</", ">", "/", "<script>", "</script>", "</script", "<svg>", "<svg><script>", "<style>", "<title>", "<![CDATA[", "]]>", "<!--", "-->", "<a ", "href=", "srcdoc=", "data:;base64,", '"', "'", "=", " ", "\n", "\\", "&", "&#", "&amp;", "%", "%c3", "\\x41", '"+"', '"https://a"', '"aHR0cA|', '.join("")', ".reverse()", ",", "65,", "0x41,", "aaaaaaaaaaaaaaaa", "x:", "é", "あ", "\u0301\u0323", "\ufdfa"];
     let x = 1;
     const next = (n: number) => (x = x * 48271 % 2147483647) % n, some = (most: number) => Array.from({ length: 1 + next(most) }, () => pieces[next(pieces.length)]!).join("");
     for (let i = 0; i < 1500 && slow.length < 3; i++) {
