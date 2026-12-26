@@ -19,10 +19,10 @@ const FOLDER = `${import.meta.dir}/../rules`, PLACES = ["script", "anywhere"], F
 const TAKEN = ["suspicious-program", "disguised", "program", "script", "shortcut", "disk-image", "encrypted", "too-large", "unsupported", "broken", "timeout", "no-model"];
 
 export function checkRule(id: string, text: string): Rule {
-  const fail = (what: string): never => { throw new Error(`rules/${id}.yaml: ${what}`); };
+  const fail = (what: string): never => { throw new Error(`The rule "${id}": ${what}`); };
   const list = (x: unknown): x is string[] => Array.isArray(x) && x.length > 0 && x.every((s) => typeof s === "string" && plain(s) !== "");
   const only = (x: object, known: string[]) => { for (const key of Object.keys(x)) if (!known.includes(key)) fail(`"${key}" is not known here. Possible are ${known.join(", ")}`); };
-  if (!/^[a-z]+(?:-[a-z]+)*$/.test(id) || TAKEN.includes(id)) fail("the name must consist of small letters and hyphens, and must not be used for something else");
+  if (!/^[a-z]+(?:-[a-z]+)*$/.test(id) || TAKEN.includes(id)) fail('the file must be called like "some-rule.yaml", with small letters and hyphens, and not like something that a report already uses');
   let r: any;
   try { r = YAML.parse(text); } catch (e) { fail(String(e)); }
   if (r === null || typeof r !== "object" || Array.isArray(r)) fail(`there must be the fields ${FIELDS.join(", ")}`);
@@ -45,7 +45,7 @@ export function checkRule(id: string, text: string): Rule {
   return { id, status: r.status, message: { en: r.message.en, ja: r.message.ja }, all, examples: r.examples };
 }
 
-export const rules = (): Rule[] => readdirSync(FOLDER).filter((f) => f.endsWith(".yaml")).sort().map((f) => checkRule(f.slice(0, -5), readFileSync(`${FOLDER}/${f}`, "utf8")));
+export const rules = (): Rule[] => readdirSync(FOLDER).filter((f) => f !== "README.md").sort().map((f) => checkRule(f.replace(/\.yaml$/, ""), readFileSync(`${FOLDER}/${f}`, "utf8")));
 
 /** What the scan needs. */
 export const published = () => rules().filter((r) => r.status === "active").map(({ id, all }) => ({ id, all }));

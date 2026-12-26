@@ -14,8 +14,13 @@ const all = rules(), wrong = new Map(all.map((r) => [r.id, 0]));
 let pages = 0, any = 0;
 for (const name of readdirSync(folder, { recursive: true, encoding: "utf8" })) {
   const file = join(folder, name), xml = PAGES.get(extension(name));
-  if (xml === undefined || !statSync(file).isFile()) continue;
-  const page = readPage(decodePage(readFileSync(file)), xml), hit = all.filter((r) => matches(r.all, page));
+  if (xml === undefined) continue;
+  let hit: typeof all;
+  try {
+    if (!statSync(file).isFile()) continue;
+    const page = readPage(decodePage(readFileSync(file)), xml);
+    hit = all.filter((r) => matches(r.all, page));
+  } catch (e) { console.log(`not read: ${name} (${e})`); continue; }
   pages++;
   if (hit.length) any++;
   for (const { id } of hit) { wrong.set(id, wrong.get(id)! + 1); console.log(`${id}: ${name}`); }

@@ -216,6 +216,7 @@ export function readPage(source: string, xml = false): Page {
 
   /** Unpacks `s` if it is nothing but base64. */
   function unpackAll(s: string) {
+    if (s.length < 16) return; // most are
     s = s.replace(LINE_ENDS, "").trim();
     data = 0;
     if (s.length >= 16 && nextIn(s, NO_BASE64, 0) >= s.length - 2) unpack(s);

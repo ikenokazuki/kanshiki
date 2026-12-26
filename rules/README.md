@@ -33,9 +33,9 @@ The name of the file is the name of the rule. Programs that use the library see 
 | Field | What to write |
 |---|---|
 | `status` | `testing`. Such a rule is tested, but not published. [How it becomes `active`](#from-testing-to-active) |
-| `message` | What the page does, so that it fits after the name of a file: “invoice.html” *opens another address and hides which one*. In English and Japanese. If you know only one of them, leave the other to us and say so |
+| `message` | What the page does, so that it fits after the name of a file: “invoice.html” *opens another address and hides which one*. In English and Japanese. If you know only one of them, write the same in both and say so in your pull request |
 | `all` | The conditions, at least two. **All** of them have to be met. One is met if **any** of its words is found, or any of its facts is true |
-| `examples` | At least three short pieces of a page on which the rule has to fire, and three on which it must not. A piece that begins with `<svg` is read as an image |
+| `examples` | At least three short pieces of a page on which the rule has to fire, and three on which it must not. A piece that begins with `<svg` is read as an image. If there is a colon or a `#` next to a blank in it, put it in single quotes, because these mean something in YAML |
 | `sources` | At least one public description of the trick, so that others can check the rule |
 
 ### Places

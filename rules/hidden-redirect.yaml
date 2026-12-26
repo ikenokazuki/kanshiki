@@ -5,23 +5,29 @@ message:
   en: opens another address and hides which one
   ja: 行き先を隠したまま、別のページを開こうとしています
 all:
-  # It goes somewhere, or loads something ...
-  - script: ["location =", "location.href =", "location.replace(", "location.assign(", "window.open(", ".src =", ".submit(", "http-equiv"]
-  # ... but has to find out first where that is, ...
+  # It goes somewhere or loads something, ...
+  - script: [&goes ["location =", "location.href =", "location.replace(", "location.assign(", "window.open(", ".submit(", "http-equiv"], ".src ="]
+  # ... but has to find out first where that is.
   - script: ["atob(", "fromCharCode(", "CryptoJS"]
     fact: [encoded-address]
-  # ... and there is hardly anything else.
+  # Pages also decode pictures and documents to show them. So if it only loads something, there must be an address.
+  - script: *goes
+    fact: [encoded-address]
+  # There is hardly anything else.
   - fact: [little-text]
   - fact: [little-code]
 examples:
   suspicious:
     - <script>location.href = atob("aHR0cHM6Ly9leGFtcGxlLmNvbS8=")</script>
     - <svg xmlns="http://www.w3.org/2000/svg"><script><![CDATA[window["location"] = String.fromCharCode(104, 116, 116, 112, 115, 58, 47, 47, 101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109)]]></script></svg>
-    - <iframe id="frame" data-to="Ly9leGFtcGxlLmNvbS8="></iframe><script>frame.src = atob(frame.dataset.to)</script>
+    - <iframe id="frame"></iframe><script>frame.src = atob("Ly9leGFtcGxlLmNvbS8=")</script>
+    - <body data-to="aHR0cHM6Ly9leGFtcGxlLmNvbS8="><script>window.open(atob(document.body.dataset.to))</script>
   ordinary:
     - <meta http-equiv="refresh" content="0; url=https://example.com/new"> This page has moved.
     - <script>location.replace("https://example.com/new")</script>
     - <script>title.textContent = atob("SGVsbG8=")</script>
+    - <script>view.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(label), (c) => c.charCodeAt(0))]))</script>
+    - <script>for (let i = 0; i < 26; i++) add(String.fromCharCode(65 + i)); picture.src = "step" + wrong + ".png"</script>
 sources:
   - https://attack.mitre.org/techniques/T1027/017/
   - https://attack.mitre.org/techniques/T1027/006/

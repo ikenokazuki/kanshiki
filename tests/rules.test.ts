@@ -43,12 +43,13 @@ describe("mistakes are refused, with the name of the rule", () => {
     ["something else", "- hello", /some-rule/],
     ["broken YAML", "a: [", /some-rule/],
   ];
+  test("another ending", () => expect(() => checkRule("some-rule.yml", good)).toThrow(/some-rule.yaml/));
   for (const [name, text, message] of mistakes) test(name, () => {
     expect(() => checkRule("some-rule", text)).toThrow(message);
     expect(() => checkRule("some-rule", text)).toThrow(/some-rule/);
   });
-  test("a name with other letters", () => expect(() => checkRule("Some rule", good)).toThrow(/name/));
-  test("a name that means something else already", () => { for (const name of ["encrypted", "too-large"]) expect(() => checkRule(name, good)).toThrow(/name/); });
+  test("a name with other letters", () => expect(() => checkRule("Some rule", good)).toThrow(/some-rule.yaml/));
+  test("a name that means something else already", () => { for (const name of ["encrypted", "too-large"]) expect(() => checkRule(name, good)).toThrow(/already/); });
 });
 
 describe("the examples of the rules", () => {
@@ -56,6 +57,14 @@ describe("the examples of the rules", () => {
     expect(matches(all, readPage(page, page.startsWith("<svg")))).toBe(kind === "suspicious");
     expect(page.replace(/https?:\/\/(?:example\.(?:com|org|net)|www\.w3\.org)\//g, "")).not.toMatch(/https?:/); // no real addresses
   });
+});
+
+test("ordinary pages that are too long for an example", () => {
+  const data = Buffer.from(Uint8Array.from({ length: 3000 }, (_, i) => i * 7919 >> 3)).toString("base64"), save = `a.href = URL.createObjectURL(new Blob([csv])); a.download = "table.csv"`;
+  for (const page of [
+    `<script>plot("chart", [{ y: { dtype: "f8", bdata: "${data}" } }]); ${save}</script>`, `<script>const rows = [${"[1, 2, 250],".repeat(900)}]; ${save}</script>`,
+    `<link rel="stylesheet" href="data:text/css;base64,${data}"><a download href="/report.pdf">Report</a>`, `<input type="hidden" name="state" value="${data}"><a download href="/report.pdf">Report</a>`,
+  ]) expect(rules().filter(({ all }) => matches(all, readPage(page))).map(({ id }) => id)).toEqual([]);
 });
 
 test("all rules can be read, and only active ones are published", () => {

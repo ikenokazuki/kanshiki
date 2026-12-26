@@ -9,12 +9,12 @@ all:
   - script: ["clipboard.writeText(", "clipboard.write(", 'execCommand("copy"', "clipboardData.setData("]
   # ... and says to paste it: either names the keys, or says so in words.
   - anywhere: [&keys ["Ctrl + V", "Control + V", "Strg + V", "⌘ + V", "⌘V", "Cmd + V", "Command + V", "Ctrl キーを押しながら V"],
-      "paste", "einfügen", "fügen Sie", "貼り付け", "ペースト", "粘贴", "貼上", "붙여넣", "pega", "pegue", "péga", "collez", "coller"]
+      "paste", "einfügen", "fügen Sie", "貼り付け", "ペースト", "粘贴", "貼上", "붙여넣", "pega el", "pégalo", "pegue el", "péguelo", "collez", "coller"]
   # It names the Run dialog of Windows. Words about pasting are enough then. Everywhere else, it has to name the keys, because manuals say "paste this", too.
-  - anywhere: [*keys, &run ["Win + R", "Windows + R", "Windows key", "Windows logo key", "Windows button", "Winkey", "Windows-Taste", "Winキー", "Windowsキー", "Windows 键", "Windows 徽标键", "Windows 키", "Run dialog", "Run box", "ファイル名を指定して実行"]]
+  - anywhere: [*keys, &run ["Win + R", "Windows + R", "Winkey + R", "Windows key +", "Windows key and", "press the Windows key", "hold the Windows key", "Windows logo key +", "Windows logo key and", "Windows button +", "Windows button and", "⊞ + R",
+      "Windows-Taste", "Winキー", "Windowsキー", "Windows 键", "Windows 徽标键", "Windows 키", "Run dialog", "the Run box", "the Run window", "ファイル名を指定して実行"]]
   # Other places where one can run something.
-  - anywhere: [*run, "PowerShell", "Terminal", "ターミナル", "终端", "터미널", "cmd.exe", "Command Prompt", "コマンドプロンプト", "Eingabeaufforderung", "Símbolo del sistema", "Invite de commandes", "命令提示符", "명령 프롬프트",
-      "File Explorer", "エクスプローラー", "address bar", "アドレスバー"]
+  - anywhere: [*run, "PowerShell", "Terminal", "ターミナル", "终端", "터미널", "cmd.exe", "Command Prompt", "コマンドプロンプト", "Eingabeaufforderung", "Símbolo del sistema", "Invite de commandes", "命令提示符", "명령 프롬프트", "File Explorer", "エクスプローラー"]
 examples:
   suspicious:
     - <button onclick="navigator.clipboard.writeText('echo hello')">Copy</button> Press <kbd>Win</kbd> + <kbd>R</kbd>, paste it and press Enter
@@ -24,6 +24,8 @@ examples:
     - <button onclick="navigator.clipboard.writeText(location.href)">Copy the link</button> Then press Ctrl + V in your message
     - <button onclick="navigator.clipboard.writeText(code)">Copy</button> Paste the example into PowerShell or a terminal
     - <button onclick="navigator.clipboard.writeText(code)">Copy</button> <h1>Windows keyboard shortcuts</h1> Win + Right arrow moves the window to the side
+    - <button onclick="navigator.clipboard.writeText(location.href)">Copy the link</button> Click the address bar of your browser and press Ctrl + V
+    - <button onclick="navigator.clipboard.writeText(key.textContent)">Copy</button> This is your Windows key. Paste it under Settings, Activation
     - <h1>Shortcuts</h1> Win + R opens the Run dialog, Ctrl + V pastes
 sources:
   - https://attack.mitre.org/techniques/T1204/004/

@@ -5,10 +5,12 @@ message:
   en: puts together a file that is hidden inside it and has you save it
   ja: 中に隠したファイルを組み立てて、保存させようとしています
 all:
-  # It has something saved ...
-  - anywhere: [&save [".download =", 'setAttribute("download"', 'attr("download"', "msSaveBlob(", "msSaveOrOpenBlob(", "saveAs("], "[download="]
-  # ... that comes from the page itself. A link with "download" can also lead to a file on a server.
-  - anywhere: [*save, "createObjectURL(", "[href=data:"]
+  # It has something saved, ...
+  - anywhere: [".download =", 'setAttribute("download"', 'attr("download"', "msSaveBlob(", "msSaveOrOpenBlob(", "saveAs(", "[download="]
+  # ... turns text back into a file, or has the file in a link, ...
+  - script: ["atob(", "Uint8Array", "fromCharCode(", ";base64,"]
+    anywhere: ["[href=data:"]
+  # ... and holds something that can be this file.
   - fact: [embedded-file]
   # Large programs inside a page, such as those that draw charts, hold data and can save pictures.
   - fact: [little-code]
@@ -16,7 +18,7 @@ examples:
   suspicious:
     - <script>const bytes = Uint8Array.from(atob("UEsDBAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAYS50eHRoZWxsb1BLAQIKAAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAAAAAAAAAAAAAAAAAAABhLnR4dFBLBQYAAAAAAQABADMAAAAoAAAAAAA="), (c) => c.charCodeAt(0)); a.href = URL.createObjectURL(new Blob([bytes])); a.download = "report.zip"</script>
     - <a download="report.zip" href="data:application/zip;base64,UEsDBAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAYS50eHRoZWxsb1BLAQIKAAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAAAAAAAAAAAAAAAAAAABhLnR4dFBLBQYAAAAAAQABADMAAAAoAAAAAAA=">Report</a>
-    - <svg xmlns="http://www.w3.org/2000/svg"><script>const bytes = "504b0304" + "0a000000000000002100"; a.setAttribute("download", "report.zip")</script></svg>
+    - <svg xmlns="http://www.w3.org/2000/svg"><script>const bytes = Uint8Array.from(("504b0304" + "0a000000000000002100").match(/../g), (x) => parseInt(x, 16)); a.setAttribute("download", "report.zip")</script></svg>
   ordinary:
     - <script>a.href = URL.createObjectURL(new Blob([rows.join("\n")])); a.download = "table.csv"</script>
     - <a download="logo.png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ">Logo</a>
