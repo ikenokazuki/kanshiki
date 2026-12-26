@@ -49,9 +49,9 @@ The name of the file is the name of the rule. Programs that use the library see 
 
 | Fact | True if |
 |---|---|
-| `encoded-address` | A script holds a web address in base64, hexadecimal digits, character codes or `%` signs |
-| `embedded-file` | The page holds a program or an archive, or at least 2,000 bytes of data that is not a picture, a font, sound or film |
-| `little-text` | There are fewer than 300 letters to read |
+| `encoded-address` | A script holds a web address in base64, hexadecimal digits, character codes or `%` signs, in reverse order, or in pieces |
+| `embedded-file` | The page holds a program or an archive, a script with any text in base64 or codes, or at least 1,000 bytes of data that is not a picture, a font, sound or film. A link to save a table or a note does not count |
+| `little-text` | There are fewer than 600 letters to read |
 | `little-code` | The scripts have fewer than 30,000 characters, apart from data in them |
 
 If you need another fact, open an issue. Facts are code, in [src/page.ts](../src/page.ts).

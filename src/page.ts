@@ -6,7 +6,7 @@ export const PAGES = new Map([["html", false], ["htm", false], ["shtml", false],
 
 /**
  * What can be found out without a list of words.
- * encoded-address: a script with a web address in a form that nobody can read. embedded-file: a program or an archive, or much data that is not a picture.
+ * encoded-address: a script with a web address in a form that nobody can read, or in pieces. embedded-file: a program or an archive, a script with text in a form that nobody can read, or much data that is not a picture.
  * little-text: there is almost nothing to read. little-code: the scripts are short, apart from the data in them.
  */
 export const FACTS = ["encoded-address", "embedded-file", "little-text", "little-code"] as const;
@@ -30,7 +30,10 @@ const isTrue = (facts: Fact[] | undefined, known: Set<Fact>) => facts !== undefi
 
 /** Whether all conditions are met. Those that need a script have to be met by one and the same script. */
 export function matches(all: Condition[], page: Page): boolean {
-  const open = all.filter((c) => !(isTrue(c.fact, page.facts) || found(c.anywhere, page.anywhere)));
+  const met = (c: Condition) => isTrue(c.fact, page.facts) || found(c.anywhere, page.anywhere);
+  // Most pages lack one of them altogether, which is quicker to see than what each of a hundred thousand scripts does.
+  if (!all.every((c) => found(c.script, page.anywhere) || met(c) || page.scripts.some(({ facts }) => isTrue(c.fact, facts)))) return false;
+  const open = all.filter((c) => !met(c));
   return !open.length || page.scripts.some(({ script, facts }) => open.every((c) => found(c.script, script) || isTrue(c.fact, facts)));
 }
 
@@ -60,7 +63,7 @@ export function decodePage(b: Uint8Array): string {
 }
 
 /** The first two in characters, without the blanks in the text. The last in bytes. */
-const LITTLE_TEXT = 300, LITTLE_CODE = 30_000, MUCH_DATA = 2_000;
+const LITTLE_TEXT = 600, LITTLE_CODE = 30_000, MUCH_DATA = 1_000;
 /** A page can hold pages and packed code, which can hold more. Beyond MAX_UNPACKED, only the START of each piece is unpacked. */
 const MAX_PAGES = 50, MAX_READ = 30 << 20, MAX_UNPACKED = 4 << 20, START = 60_000;
 
@@ -95,16 +98,28 @@ const UTF8 = new TextDecoder();
 /** The text in these bytes, or null if they are something else. */
 const textIn = (b: Uint8Array) => { const s = UTF8.decode(b); return /[\0-\x08\x0e-\x1f\x7f\ufffd]/.test(s) ? null : s; };
 /** Pictures, and what else pages hold for the same reasons: fonts, sound, films and WebAssembly. */
-const isPicture = (b: Uint8Array) => /^(?:\x89PNG|\xff\xd8\xff|GIF8|RIFF|wOF[F2]|\0\x01\0\0|OTTO|\0\0[\x01\x02]\0|BM|ID3|OggS|\xff[\xe0-\xff]|\x1aE\xdf\xa3|....ftyp|\0asm|(?:<[?!][^>]*>|\s)*<svg)/is.test(String.fromCharCode(...b.subarray(0, 1000)));
+const isPicture = (start: string) => /^(?:\x89PNG|\xff\xd8\xff|GIF8|RIFF|wOF[F2]|\0\x01\0\0|OTTO|\0\0[\x01\x02]\0|BM|ID3|OggS|\xff[\xe0-\xff]|\x1aE\xdf\xa3|....ftyp|\0asm|(?:<[?!][^>]*>|\s)*<svg)/is.test(start);
 
 // In a hostile page, everything can be millions of letters long. Some browsers give up on a regular expression that repeats a choice or a class of Unicode so often,
 // and any gets slow if it reads the same letters again and again. So every repetition of that kind has a limit, and to find where something ends, look for the first letter that does not belong to it.
-const nextIn = (s: string, wanted: RegExp, from: number) => { wanted.lastIndex = from; return wanted.exec(s)?.index ?? s.length; };
+const nextMatch = (s: string, wanted: RegExp, from: number) => { wanted.lastIndex = from; return wanted.exec(s)?.index ?? s.length; };
+/** The same for one letter, which is asked for so often that the time counts. */
+const nextIn = (s: string, wanted: RegExp, from: number) => { wanted.lastIndex = from; return wanted.test(s) ? wanted.lastIndex - 1 : s.length; };
 const NO_BLANK = /\S/g, NO_GAP = /[^\s/]/g, NAME_END = /[\s/>=]/g, VALUE_END = /[\s>]/g, COMMENT_END = /--!?>/g, NO_BASE64 = /[^\w+/-]/g, NO_CODE = /[^\da-fx,\s]/gi;
 /** Base64 is often written in lines, which are put together again. The line end comes first here because that is much faster to look for. */
 const LINE_ENDS = /\\?\r?\n(?<=[\w+/-]{40}\\?\r?\n)[ \t]{0,99}(?=[\w+/-])/g;
-/** The start of base64 or hexadecimal digits in quotation marks, or of a list of bytes. */
-const PACKED = /["'`,](?=[\w+/-]{16})|\b(?:0x[\da-f]{1,2}|\d{1,3})(?:\s{0,9},\s{0,9}(?:0x[\da-f]{1,2}|\d{1,3})){7}/gi;
+/** What stands before a table or a note, which is ordinary to save. */
+const NOTE = /data:(?:text\/(?!html)|application\/json)[\w;=/.+-]{0,60},$/i;
+/** Two pieces of text with a + between them, and with a comma. */
+const PLUS = /["'`]\s{0,99}\+\s{0,99}["'`]/g, COMMA = /["'`]\s{0,99},\s{0,99}["'`]/g;
+/** An address that ends before its first dot, so that the rest is elsewhere. A choice between two is ordinary: (secure ? "https://ssl" : "http://www") + ".example.com". */
+const CUT = /(?<!["'`]\s{0,9}:\s{0,9})(["'`])https?:\/\/(?!(?:www|localhost)["'`])[a-z\d-]{1,63}\1(?!\s{0,9}:)/i;
+/** How many addresses can be read in the first part of a script. */
+const addresses = (s: string) => s.includes("//") ? s.slice(0, START).match(/["'`]\s{0,9}(?:https?:)?\/\/[\w-]/gi)?.length ?? 0 : 0;
+/** Signs that many programs write as codes, but that hide nothing: https\x3A\x2F\x2F */
+const signs = (s: string) => !s.includes("\\") ? s : s.replace(/\\(?:x|u00)(?:(3a)|2f)/gi, (_, colon) => colon ? ":" : "/");
+/** The start of base64 or hexadecimal digits in quotation marks, there also one of several between | signs, or of a list of bytes. */
+const PACKED = /["'`,|](?=[\w+/-]{16})|\b(?:0x[\da-f]{1,2}|\d{1,3})(?:\s{0,9},\s{0,9}(?:0x[\da-f]{1,2}|\d{1,3})){7}/gi;
 /** Elements of HTML whose content is not made of tags, and those of them whose content is shown. */
 const RAW = new Set(["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript"]), SHOWN = new Set(["textarea", "title", "xmp"]);
 /** What matters for the end of a script: see scriptEnd(). */
@@ -118,12 +133,12 @@ const after = (s: string, mark: string, from: number) => { const i = s.indexOf(m
 /** Where the script that begins at `from` ends. Not every closing tag ends it. */
 function scriptEnd(s: string, from: number, image: boolean): number {
   if (image) for (let i = from; ;) {
-    i = nextIn(s, IN_IMAGE, i);
+    i = nextMatch(s, IN_IMAGE, i);
     if (s[i + 1] !== "!") return i;
     i = s[i + 2] === "-" ? after(s, "-->", i + 4) : after(s, "]]>", i);
   }
   let depth = 0; // 1: behind <!--, 2: also behind another <script>, to which the next closing tag belongs
-  for (let i = nextIn(s, IN_HTML, from); ; i = nextIn(s, IN_HTML, i + 2)) {
+  for (let i = nextMatch(s, IN_HTML, from); ; i = nextMatch(s, IN_HTML, i + 2)) {
     const next = s[i + 1];
     if (next === undefined || next === "/" && depth < 2) return i;
     depth = next === "-" ? 0 : next === "/" ? 1 : next === "!" ? Math.max(depth, 1) : depth && 2;
@@ -133,7 +148,8 @@ function scriptEnd(s: string, from: number, image: boolean): number {
 /** `xml`: SVG and XHTML have other rules than HTML. When in doubt, something counts as a script. */
 export function readPage(source: string, xml = false): Page {
   const text: string[] = [], attributes: string[] = [], facts = new Set<Fact>(), scripts: Page["scripts"] = [];
-  const pages = [{ source, xml }], code: string[] = [];
+  /** `packed`: stood in a form that nobody can read. */
+  const pages = [{ source, xml, packed: false }], code: { source: string; packed: boolean }[] = [];
   /** `data`: found so far in the script or attribute at hand, because what belongs together may be cut in pieces, but stands in one place. */
   let length = 0, data = 0, room = MAX_UNPACKED, read = 0;
 
@@ -141,7 +157,7 @@ export function readPage(source: string, xml = false): Page {
     const page = pages.shift()!;
     read += page.source.length;
     parse(page.source, page.xml);
-    for (const s of code.splice(0)) if (s.trim()) run(s);
+    for (const { source, packed } of code.splice(0)) if (source.trim()) run(source, packed || page.packed);
   }
   const words = plain(text.join(""));
   if (!pages.length && words.length < LITTLE_TEXT) facts.add("little-text");
@@ -158,11 +174,11 @@ export function readPage(source: string, xml = false): Page {
       const first = source.charCodeAt(tag + 1) | 32;
       if (!(first >= 97 && first <= 122)) { // not the start of an element
         const next = source[tag + 1];
-        if (source.startsWith("<!--", tag)) at = after(source, ">", nextIn(source, COMMENT_END, tag + 2));
+        if (source.startsWith("<!--", tag)) at = after(source, ">", nextMatch(source, COMMENT_END, tag + 2));
         else if (images && source.startsWith("<![CDATA[", tag)) { at = after(source, "]]>", tag); if (!style) say(source.slice(tag + 9, at - 3)); }
         else if (next === "/" || next === "!" || next === "?") {
           at = after(source, ">", tag);
-          const ended = /^<\/(?:[^\s:>]+:)?(style|svg)/i.exec(source.slice(tag, tag + 30))?.[1]?.toLowerCase();
+          const ended = !style && !images ? undefined : /^<\/(?:[^\s:>]+:)?(style|svg)/i.exec(source.slice(tag, tag + 30))?.[1]?.toLowerCase();
           if (ended) style = false;
           if (ended === "svg" && images) images--;
         } else at = tag + 1;
@@ -185,10 +201,10 @@ export function readPage(source: string, xml = false): Page {
       const empty = source[at - 2] === "/";
       if (name === "svg" && !empty) images++;
       if (images ? name !== "script" || empty : !RAW.has(name)) { style ||= name === "style" && !empty; continue; }
-      const stop = name === "script" ? scriptEnd(source, at, images > 0) : nextIn(source, new RegExp(`</${name}(?=[\\s/>])`, "gi"), at);
+      const stop = name === "script" ? scriptEnd(source, at, images > 0) : nextMatch(source, new RegExp(`</${name}(?=[\\s/>])`, "gi"), at);
       const inside = source.slice(at, stop);
       at = stop;
-      if (name === "script") code.push(references(inside.replace(/<!\[CDATA\[|\]\]>/g, ""))); // also in HTML, where an image can stand among the tags
+      if (name === "script") code.push({ source: references(inside.replace(/<!\[CDATA\[|\]\]>/g, "")), packed: false }); // also in HTML, where an image can stand among the tags
       else if (SHOWN.has(name)) say(references(inside));
     }
   }
@@ -199,27 +215,29 @@ export function readPage(source: string, xml = false): Page {
   }
 
   function attribute(element: string, key: string, value: string) {
-    const start = value.slice(0, 200).replace(/[\0- ]+/g, "").toLowerCase();
-    if (key.startsWith("on") || start.startsWith("javascript:")) { code.push(value); return; }
-    if (key === "srcdoc") { pages.push({ source: value, xml: false }); return; }
+    const start = value.includes(":") ? value.slice(0, 200).replace(/[\0- ]+/g, "").toLowerCase() : "";
+    if (key.startsWith("on") || start.startsWith("javascript:")) { code.push({ source: value, packed: false }); return; }
+    if (key === "srcdoc") { pages.push({ source: value, xml: false, packed: false }); return; }
     if (start.startsWith("data:")) {
       if (element === "link") return; // a style sheet, a font or an icon
-      data = 0;
       const comma = value.indexOf(",") + 1, type = value.slice(0, comma), body = percents(value.slice(comma));
+      data = NOTE.test(type) ? -Infinity : 0;
       const inside = /;\s*base64\s*,$/i.test(type) ? unpack(body.replace(/\s+/g, "")) : body;
-      if (inside !== null && FRAMES.has(element) && /html|xml/i.test(type)) pages.push({ source: inside, xml: false });
-      else if (inside !== null && /javascript|ecmascript/i.test(type)) code.push(inside);
+      if (inside !== null && FRAMES.has(element) && /html|xml/i.test(type)) pages.push({ source: inside, xml: false, packed: inside !== body });
+      else if (inside !== null && /javascript|ecmascript/i.test(type)) code.push({ source: inside, packed: inside !== body });
       value = type;
     } else unpackAll(value);
     attributes.push(`[${key}=${value}]`);
   }
 
-  /** Unpacks `s` if it is nothing but base64. */
-  function unpackAll(s: string) {
-    if (s.length < 16) return; // most are
+  /** Unpacks `s` if it is nothing but base64. Returns whether it was. */
+  function unpackAll(s: string): boolean {
+    if (s.length < 16 || !/^\s*[\w+/-]{16}/.test(s)) return false; // most are short or begin otherwise
     s = s.replace(LINE_ENDS, "").trim();
+    if (nextIn(s, NO_BASE64, 0) < s.length - 2) return false;
     data = 0;
-    if (s.length >= 16 && nextIn(s, NO_BASE64, 0) >= s.length - 2) unpack(s);
+    unpack(s);
+    return true;
   }
 
   /** Notes what this data is. Returns the text in it, if it is text and was read to its end. */
@@ -228,31 +246,46 @@ export function readPage(source: string, xml = false): Page {
     if (read === fromBase64 && s.length < 64 && !/^[\t\n\r -~]*$/.test(binary(s.slice(0, 8)))) return null;
     const whole = s.length <= START || (room -= s.length) >= 0, b = read(whole ? s : s.slice(0, START));
     if (!b) return null;
-    if (contentKind(b, 1e9) !== "other" || !isPicture(b) && (data += b.length) >= MUCH_DATA) facts.add("embedded-file");
+    if (contentKind(b, 1e9) !== "other" || !isPicture(String.fromCharCode(...b.subarray(0, 1000))) && (data += b.length) >= MUCH_DATA) facts.add("embedded-file");
     return whole ? textIn(b) : null;
   }
 
-  function run(s: string) {
+  function run(source: string, packed: boolean) {
+    if (source.length < 16) { length += source.length; scripts.push({ script: plain(source), facts: new Set() }); return; } // too short to hide anything
     const own = new Set<Fact>(), more: string[] = [];
     const reveal = (t: string | null) => {
       if (t === null) return "";
       if (/^\s*(?:https?:)?\/\/[\w-]/i.test(t)) own.add("encoded-address");
       if (!/<(?:script|body|html|svg|iframe)\b/i.test(t)) return t;
-      pages.push({ source: t, xml: false });
+      pages.push({ source: t, xml: false, packed: true });
       return "";
     };
-    s = escapes(s.replace(LINE_ENDS, "")).replace(/["'`]\s{0,99}\+\s{0,99}["'`]/g, "");
+    if (unpackAll(source)) return; // data that a script reads
+    source = source.replace(LINE_ENDS, "");
+    const s = escapes(source).replace(PLUS, ""), start = s.slice(0, START), forms = [s];
     length += s.length;
-    data = 0;
-    PACKED.lastIndex = 0;
-    for (let m = PACKED.exec(s); m; m = PACKED.exec(s)) {
-      const quoted = m[0].length === 1, from = m.index + Number(quoted), end = nextIn(s, quoted ? NO_BASE64 : NO_CODE, from), piece = s.slice(from, end);
-      PACKED.lastIndex = end;
-      if (quoted && !/^={0,2}["'`]/.test(s.slice(end, end + 3))) continue;
-      if (piece.length >= 64) length -= piece.length;
-      more.push(reveal(unpack(piece, !quoted ? fromCodes : /[^\da-f]/i.test(piece) ? fromBase64 : fromHex)));
+    // What a script puts together: the pieces of a list, or letters in reverse order.
+    if (/\.join\(\s{0,9}["'`]{2}/.test(s)) forms.push(start.replace(COMMA, ""));
+    if (s.includes(".reverse()")) forms.push([...start].reverse().join(""));
+    const shown = packed ? 0 : addresses(signs(source.slice(0, START)));
+    if (start.includes("//") && CUT.test(start) || forms.some((form) => addresses(form) > shown)) own.add("encoded-address");
+    for (const form of forms) {
+      data = 0;
+      PACKED.lastIndex = 0;
+      for (let m = PACKED.exec(form); m; m = PACKED.exec(form)) {
+        const quoted = m[0].length === 1, from = m.index + Number(quoted), end = nextIn(form, quoted ? NO_BASE64 : NO_CODE, from), piece = form.slice(from, end);
+        PACKED.lastIndex = end;
+        if (quoted && !/^={0,2}["'`|]/.test(form.slice(end, end + 3))) continue;
+        if (form === s && piece.length >= 64) length -= piece.length;
+        const note = NOTE.test(form.slice(Math.max(from - 99, 0), from)), before = data;
+        if (note) data = -Infinity;
+        const t = unpack(piece, !quoted ? fromCodes : /[^\da-f]/i.test(piece) ? fromBase64 : fromHex);
+        if (note) data = before;
+        else if (t !== null && !isPicture(t.slice(0, 1000))) facts.add("embedded-file");
+        more.push(reveal(t));
+      }
     }
-    s = percents(s, reveal);
-    scripts.push({ script: plain([s, ...more].join("\n")), facts: own });
+    const readable = percents(forms.join("\n"), reveal);
+    scripts.push({ script: plain([readable, ...more].join("\n")), facts: own });
   }
 }

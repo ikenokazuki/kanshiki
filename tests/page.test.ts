@@ -36,6 +36,7 @@ describe("the places", () => {
     expect(scripts(String.raw`<script>window["lo" + 'cat' +"\x69\u006f\u{6e}"] = 1; f(unescape("%70%u006f%77er"))</script>`)).toEqual([`window.location=1;f(unescape("power"))`]);
     expect(scripts(`<script>eval(atob("${b64("navigator.clipboard")}"))</script>`)[0]).toContain("navigator.clipboard");
     expect(scripts(`<script>eval("${Buffer.from("navigator.clipboard").toString("hex")}")</script>`)[0]).toContain("navigator.clipboard");
+    expect(scripts(`<script>words = "${b64("press these keys")}|${b64("the Windows key and R")}".split("|").map(atob)</script>`)[0]).toContain("pressthesekeysthewindowskeyandr");
     expect(scripts(`<script>eval(String.fromCharCode(${[..."powershell"].map((c) => c.charCodeAt(0)).join(", ")}))</script>`)[0]).toContain("powershell");
   });
   test("attributes can be told apart from text", () => {
@@ -51,24 +52,30 @@ describe("the facts", () => {
     const address = "https://example.com/a";
     for (const code of [`atob("${b64(address)}")`, `atob("${b64(address).slice(0, 9)}" + "${b64(address).slice(9)}")`, `h("${Buffer.from(address).toString("hex")}")`, `f([${[...utf8(address)].join()}])`, `f([${[...utf8(address)].join(" , ")},\n])`, `unescape("${[...utf8(address)].map((c) => `%${c.toString(16)}`).join("")}")`]) expect(hidden(`<script>location = ${code}</script>`)).toBe(true);
     expect(hidden(`<script>location = "${address}"; atob("${b64("just a sentence")}")</script><a href="${address}">`)).toBe(false);
+    // Put together while the script runs.
+    for (const code of [`"ht" + "tps://exam" + "ple.com/a"`, `["https", "://exam", "ple.com"].join("")`, `"${[...address].reverse().join("")}".split("").reverse().join("")`, `"${[...address].map((c) => `\\x${c.charCodeAt(0).toString(16)}`).join("")}"`, `start + end; start = "https://exam"; end = "ple.com"`]) expect(hidden(`<script>location = ${code}</script>`)).toBe(true);
+    for (const page of [`<script>location = "${address}"</script>`, `<body><script>location = "${address}"</script>`]) expect(hidden(`<script>document.write(unescape("${[...utf8(page)].map((c) => `%${c.toString(16)}`).join("")}"))</script>`)).toBe(true);
+    expect(hidden(`<script src="data:text/javascript;base64,${b64(`location = "${address}"`)}"></script>`)).toBe(true);
+    // Written in the usual ways, so that anybody can read it.
+    for (const code of [String.raw`"https\x3A\x2F\x2Fexample.com\x2Fa"`, `(secure ? "https://ssl" : "http://www") + ".example.com"`, `"https://" + location.host`, `["${address}", "${address}"].join("")`, `"${address}".split("").reverse().join("")`, `"https://localhost" + path`]) expect(hidden(`<script>location = ${code}</script>`)).toBe(false);
   });
   const facts = (html: string) => [...readPage(html).facts];
   test("embedded-file: programs, archives and much data that is not a picture", () => {
     const zip = Uint8Array.from([80, 75, 3, 4, ...noise(60)]), png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, ...noise(5000)]);
-    for (const html of [`<script>x="${b64(zip)}"</script>`, `<a download href="data:application/zip;base64,${b64(zip)}">`, `<input type=hidden value="${b64(noise(2000))}">`, `<p hidden>${b64(noise(2000))}</p>`, `<script>x=[${noise(2000).join()}]</script>`, `<script>x="${b64("text ".repeat(1000))}"</script>`, `<script>x="${b64(noise(4e6))}"</script>`, `<script>x=[${[...zip].map((n) => `0x${n.toString(16)}`).join(", ")}]</script>`, `<textarea hidden>\n${b64(noise(2000)).replace(/.{76}/g, "$&\n")}\n</textarea>`, `<script>x=\`${b64(noise(2000)).replace(/.{64}/g, "$&\n")}\`</script>`, `<script>x=["${Array.from({ length: 50 }, (_, i) => b64(noise(3000).slice(i * 60, i * 60 + 60))).join('","')}"]</script>`]) expect(facts(html)).toContain("embedded-file");
+    for (const html of [`<script>x="${b64(zip)}"</script>`, `<a download href="data:application/zip;base64,${b64(zip)}">`, `<input type=hidden value="${b64(noise(2000))}">`, `<p hidden>${b64(noise(2000))}</p>`, `<script>x=[${noise(2000).join()}]</script>`, `<script>x="${b64("Hello world!")}"</script>`, `<script type="text/plain">\n${b64(noise(1500))}\n</script>`, `<a download="a.txt" href="data:text/plain;base64,${b64(zip)}">`, `<script>x="${b64(noise(4e6))}"</script>`, `<script>x=[${[...zip].map((n) => `0x${n.toString(16)}`).join(", ")}]</script>`, `<textarea hidden>\n${b64(noise(2000)).replace(/.{76}/g, "$&\n")}\n</textarea>`, `<script>x=\`${b64(noise(2000)).replace(/.{64}/g, "$&\n")}\`</script>`, `<script>x=["${Array.from({ length: 50 }, (_, i) => b64(noise(3000).slice(i * 60, i * 60 + 60))).join('","')}"]</script>`]) expect(facts(html)).toContain("embedded-file");
     const svg = `<?xml version="1.0"?>\n<!-- made by hand -->\n<svg>${"<g/>".repeat(1000)}</svg>`;
-    for (const html of [`<img src="data:image/svg+xml;base64,${b64(svg)}">`, `<meta content="${b64(noise(1500))}">`.repeat(10), `<img src="data:image/png;base64,${b64(png)}">`, `<link href="data:text/css;base64,${b64("p {} ".repeat(1000))}">`, `<script>x="${b64(png)}"</script>`, `<script>x="${b64(noise(100))}"</script>`, `<script>x="${"text ".repeat(1000)}"</script>`, `<script>x=[${Array.from(noise(2000), (n) => n + 1).join()}]</script>`]) expect(facts(html)).not.toContain("embedded-file");
+    for (const html of [`<img src="data:image/svg+xml;base64,${b64(svg)}">`, `<meta content="${b64(noise(900))}">`.repeat(10), `<a download="a.csv" href="data:text/csv;base64,${b64("1,2\n".repeat(1000))}">`, `<meta content="${b64("just a sentence")}">`, `<a onclick="save('data:text/csv;base64,${b64("1,2\n".repeat(1000))}')">`, `<script>x="data:image/svg+xml;base64,${b64(svg)}"</script>`, `<img src="data:image/png;base64,${b64(png)}">`, `<link href="data:text/css;base64,${b64("p {} ".repeat(1000))}">`, `<script>x="${b64(png)}"</script>`, `<script>x="${b64(noise(100))}"</script>`, `<script>x="${"text ".repeat(1000)}"</script>`, `<script>x=[${Array.from(noise(2000), (n) => n + 1).join()}]</script>`]) expect(facts(html)).not.toContain("embedded-file");
   });
   test("little-text and little-code", () => {
     expect(facts("<p>Loading</p><script>a()</script>")).toEqual(["little-text", "little-code"]);
-    expect(facts(`<p>${"word ".repeat(100)}</p><script>${"a();".repeat(10_000)}</script>`)).toEqual([]);
+    expect(facts(`<p>${"word ".repeat(150)}</p><script>${"a();".repeat(10_000)}</script>`)).toEqual([]);
     expect(facts("<iframe srcdoc=a></iframe>".repeat(60))).toEqual([]); // too many to read them all
     expect(facts(`<title>x</title><style>${"p { color: red } ".repeat(100)}</style><script>x="${b64("word ".repeat(10_000))}"</script>`)).toEqual(["embedded-file", "little-text", "little-code"]);
   });
 });
 
 describe("matches", () => {
-  const page: Page = { anywhere: "one two", facts: new Set(["little-text"]), scripts: [{ script: "copy", facts: new Set() }, { script: "go", facts: new Set(["encoded-address"]) }] };
+  const page: Page = { anywhere: "one two\ncopy\ngo", facts: new Set(["little-text"]), scripts: [{ script: "copy", facts: new Set() }, { script: "go", facts: new Set(["encoded-address"]) }] };
   const cases: [string, Condition[], boolean][] = [
     ["every condition is needed", [{ anywhere: ["one"] }, { anywhere: ["three"] }], false],
     ["one word of a condition is enough", [{ anywhere: ["three", "two"] }, { script: ["go", "stop"] }], true],

@@ -18,9 +18,11 @@ examples:
   suspicious:
     - <script>const bytes = Uint8Array.from(atob("UEsDBAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAYS50eHRoZWxsb1BLAQIKAAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAAAAAAAAAAAAAAAAAAABhLnR4dFBLBQYAAAAAAQABADMAAAAoAAAAAAA="), (c) => c.charCodeAt(0)); a.href = URL.createObjectURL(new Blob([bytes])); a.download = "report.zip"</script>
     - <a download="report.zip" href="data:application/zip;base64,UEsDBAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAYS50eHRoZWxsb1BLAQIKAAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAAAAAAAAAAAAAAAAAAABhLnR4dFBLBQYAAAAAAQABADMAAAAoAAAAAAA=">Report</a>
+    - <script>const a = document.createElement("a"); a.href = "data:text/plain," + escape(atob("SnVzdCBhIHNlbnRlbmNlLg==")); a.download = "report.txt"; a.click()</script>
     - <svg xmlns="http://www.w3.org/2000/svg"><script>const bytes = Uint8Array.from(("504b0304" + "0a000000000000002100").match(/../g), (x) => parseInt(x, 16)); a.setAttribute("download", "report.zip")</script></svg>
   ordinary:
     - <script>a.href = URL.createObjectURL(new Blob([rows.join("\n")])); a.download = "table.csv"</script>
+    - <a download="table.csv" href="data:text/csv;base64,YSxiLGMKMSwyLDMK">Save the table</a>
     - <a download="logo.png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ">Logo</a>
     - <a download href="https://example.com/report.zip">Report</a> <input type="hidden" value="UEsDBAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAYS50eHRoZWxsbw==">
 sources:

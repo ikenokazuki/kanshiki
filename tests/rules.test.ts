@@ -63,6 +63,7 @@ test("ordinary pages that are too long for an example", () => {
   const data = Buffer.from(Uint8Array.from({ length: 3000 }, (_, i) => i * 7919 >> 3)).toString("base64"), save = `a.href = URL.createObjectURL(new Blob([csv])); a.download = "table.csv"`;
   for (const page of [
     `<script>plot("chart", [{ y: { dtype: "f8", bdata: "${data}" } }]); ${save}</script>`, `<script>const rows = [${"[1, 2, 250],".repeat(900)}]; ${save}</script>`,
+    `<h1>How to install it</h1>${"<p>A few words about this step.</p>".repeat(30)}<button onclick="navigator.clipboard.writeText(line)">Copy</button> Open a terminal and paste the line`,
     `<link rel="stylesheet" href="data:text/css;base64,${data}"><a download href="/report.pdf">Report</a>`, `<input type="hidden" name="state" value="${data}"><a download href="/report.pdf">Report</a>`,
   ]) expect(rules().filter(({ all }) => matches(all, readPage(page))).map(({ id }) => id)).toEqual([]);
 });
