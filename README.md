@@ -11,7 +11,7 @@ Services with end-to-end encryption cannot scan what they carry: the server neve
 | Verdict | What was found |
 |---|---|
 | `threat` | A Windows program that resembles malware, or a name that hides what a double click does (`invoice.pdf.exe`, a program called `photo.jpg`, letters turned around) |
-| `caution` | A file that runs something when it is opened: a program, a script, a shortcut, a disk image |
+| `caution` | A file that runs something when it is opened: a program, a script, a shortcut, a disk image. Or a web page or SVG image that opens another address and hides which one |
 | `unchecked` | Something could not be looked at: a password, an unsupported archive, a damaged file, too large, too slow |
 | `nothing-found` | Nothing unusual about name and type. **This does not mean that the file is safe** |
 
@@ -26,10 +26,11 @@ Some archives are built so that a scanner sees other files than the tool that un
 | Malware that arrived in November and December 2026 (292 Windows programs) | **153 recognized (52%)** |
 | Ordinary Windows programs from publishers the model never saw (4,342) | 20 false alarms (0.46%) |
 | Ordinary ZIP archives with Windows software (1,877) | 6 false alarms (0.32%) |
-| Added to your page | 18 KB, and 322 KB more when there is a program to judge (compressed) |
+| Ordinary web pages (9,158) and SVG images (1,290) | 2 and 0 false alarms (0.02% and 0%) |
+| Added to your page | 22 KB, and 322 KB more when there is a program to judge (compressed) |
 | Time for a program of 10 MB | 0.2 to 0.4 seconds in the browsers on our small server |
 
-**It misses about half of new malware.** Use it as one more pair of eyes where there would otherwise be none, not in place of the antivirus software on the computer. [How this was measured](docs/ACCURACY.md), and where it is weak.
+**It misses about half of new malware**, and for web pages and SVG images we cannot say how many deceptive ones it notices. Use it as one more pair of eyes where there would otherwise be none, not in place of the antivirus software on the computer. [How this was measured](docs/ACCURACY.md), and where it is weak.
 
 ## Use it
 
@@ -62,6 +63,8 @@ A report looks like this:
   knowsUntil: "2024-10-18", // only if a program was judged
 }
 ```
+
+`code` is one of a few fixed words or the name of a [rule](rules/README.md). `describe()` has a sentence for each of them.
 
 `knowsUntil` is the day until which the model knows malware. When that is more than 90 days ago, `describe()` adds that newer malware may go unnoticed. With the current model, it always does.
 
@@ -100,11 +103,12 @@ const report = await scan(new Blob([await readFile("setup.exe")]), { name: "setu
 
 ## What it does not do
 
-- **It does not judge the contents of anything but Windows programs.** Documents, web pages, PDF files and scripts are recognized by type and name only. We tried a model for HTML files and dropped it, because it did not hold up on real attachments.
+- **It looks into Windows programs, web pages and SVG images, and into nothing else.** Documents, PDF files and scripts are recognized by type and name only.
+- **On web pages and SVG images it knows only one trick so far**: the page opens another address and hides which one. A fake login page that does not do this goes unnoticed. [Rules](rules/README.md) for two other tricks are in testing. We also tried a model for such pages and dropped it, because it did not hold up on real attachments.
 - It does not open encrypted ZIP files, RAR, 7z or other archives. It says so in `unchecked`, and still judges the names in an encrypted ZIP.
-- It does not judge programs larger than 30 MB.
+- It does not judge programs larger than 30 MB, or pages larger than 10 MB. It says so in `unchecked`.
 - It does not verify signatures. Signed malware is where it is weakest: it recognized 10 of 51.
-- Someone who has the model can shape a program so that it passes. This is true of every scanner that runs on the reader's side.
+- Someone who has the model and the rules can shape a file so that it passes. This is true of every scanner that runs on the reader's side.
 
 Limits: 5 archives inside each other, which may take 64 MB together, 10,000 files and folders, 512 MB unpacked in total.
 
@@ -112,16 +116,11 @@ Limits: 5 archives inside each other, which may take 64 MB together, 10,000 file
 
 Chrome and Edge 103, Firefox 114, Safari 16.4, or newer. The tests run in Chromium 160, Firefox 162 and WebKit 27, with the same results to the last digit. It has not been tried on real phones.
 
-## Development
+## Take part
 
-```bash
-bun install
-bun run typecheck && bun test tests/
-bun run build
-bun run test:e2e   # needs the browsers: bunx playwright install
-```
+A rule for a new trick is one small file and contains no code. [CONTRIBUTING.md](CONTRIBUTING.md) lists what else can be done in one sitting and how to set everything up, and [ROADMAP.md](ROADMAP.md) what is planned. To try the library, run `bun run demo`.
 
-There is no malware in this repository. The tests build harmless programs that only have the shape of dangerous ones.
+There is no malware in this repository. The tests build harmless files that only have the shape of dangerous ones. If you find a way past the library, please [tell us privately](SECURITY.md).
 
 ## License
 

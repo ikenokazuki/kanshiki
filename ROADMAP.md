@@ -5,7 +5,8 @@ Nothing here is promised. Open an issue to say what matters to you.
 ## Next
 
 - A new model every week, learned and judged without anyone having to look at it. The code is in [follow/](follow/README.md), the source of new malware is not settled yet
-- More rules for web pages, and their words in more languages
+- Two rules for web pages that are written but [notice too little](docs/ACCURACY.md#web-pages-and-svg-images): pages that ask you to run a command, and pages that put a file together and save it
+- More rules, and their words in more languages
 - Results from real phones
 
 ## Later

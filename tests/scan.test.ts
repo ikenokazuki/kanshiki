@@ -41,14 +41,14 @@ describe("a file on its own", () => {
 });
 
 describe("web pages and SVG images", () => {
-  const trick = `<button onclick="navigator.clipboard.writeText('echo hello')">Copy</button><p>Press Win + R, then Ctrl + V</p>`, found = { verdict: "caution", findings: [{ code: "asks-to-run-command", level: "caution", count: 1 }], unchecked: [] };
+  const trick = `<p>One moment</p><script>location.href = atob("aHR0cHM6Ly9leGFtcGxlLmNvbS8=")</script>`, found = { verdict: "caution", findings: [{ code: "hidden-redirect", level: "caution", count: 1 }], unchecked: [] };
   test("says what a page does", async () => {
     for (const name of ["a.html", "a.HTM", "a.xhtml", "a.shtm", "a.svg", "a.html. "]) expect(await check(name, utf8(trick))).toMatchObject(found);
     expect(await check("a.zip", zip({ name: "b/a.html", data: utf8(trick) }))).toMatchObject({ ...found, findings: [{ path: ["a.zip", "b/a.html"] }] });
     expect(await check("a.html", new Uint8Array(Buffer.from(`\uFEFF${trick}`, "utf16le")))).toMatchObject(found);
   });
   test("finds nothing in ordinary pages, or in what does not open as a page", async () => {
-    expect(await check("a.html", utf8(`<h1>Shortcuts</h1><p>Press Win + R, then Ctrl + V</p>`))).toEqual(NOTHING as never);
+    expect(await check("a.html", utf8(`<p>This page has moved</p><script>location.href = "https://example.com/"</script>`))).toEqual(NOTHING as never);
     for (const name of ["a.txt", "a.md", "html"]) expect(await check(name, utf8(trick))).toEqual(NOTHING as never);
   });
   test("says when a page is too large", async () => {

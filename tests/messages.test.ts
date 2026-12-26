@@ -27,8 +27,8 @@ test("shortens long names, but not their ending", () => {
 });
 
 test("says what a page does, and not that a program would run", () => {
-  const page: Report = { verdict: "caution", findings: [{ code: "asks-to-run-command", level: "caution", path: ["a.html"], count: 1 }], unchecked: [] };
-  expect(say(page, "en")).toEqual({ title: "This page behaves like pages that trick people. Open it only if you expected it and know who sent it, and do not do what it tells you.", lines: ["“a.html” copies a command and tells you to run it on your computer"] });
+  const page: Report = { verdict: "caution", findings: [{ code: "hidden-redirect", level: "caution", path: ["a.html"], count: 1 }], unchecked: [] };
+  expect(say(page, "en")).toEqual({ title: "This page behaves like pages that trick people. Open it only if you expected it and know who sent it, and do not do what it tells you.", lines: ["“a.html” opens another address and hides which one"] });
   expect(say({ ...page, findings: [...page.findings, REPORT.findings[1]!] }, "en").title).toStartWith("Opening this can run a program.");
   expect(say({ ...page, findings: [{ ...page.findings[0]!, code: "from-a-newer-version" }] }, "ja").lines).toEqual(["「a.html」: from-a-newer-version"]);
 });

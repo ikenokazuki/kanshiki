@@ -88,8 +88,8 @@ function zip(name, text, listed = name) {
   return [words(0x4b50, 0x0403, ...facts, own.length, 0), own, data, words(0x4b50, 0x0201, 20, ...facts, other.length, 0, 0, 0, 0, 0, 0, 0, 0), other, words(0x4b50, 0x0605, 0, 0, 1, 1, 46 + other.length, 0, 30 + own.length + data.length, 0, 0)];
 }
 
-/** Harmless: the "programs" are sentences, and the command says hello. */
-const PAGE = `<button onclick="navigator.clipboard.writeText('echo hello')">Copy</button>\n<p>To continue, press Windows key + R, then Ctrl + V and Enter.</p>\n`;
+/** Harmless: the "programs" are sentences, and the hidden address is that of example.com. */
+const PAGE = `<p>One moment, please.</p>\n<script>location.href = atob("aHR0cHM6Ly9leGFtcGxlLmNvbS8=")</script>\n`;
 const EXAMPLES = {
   disguised: () => [zip("invoice.pdf.exe", "Not really a program."), "invoice.zip", "invoice.zip\n  invoice.pdf.exe"],
   page: () => [[PAGE], "invoice.html", PAGE],

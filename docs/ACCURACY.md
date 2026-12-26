@@ -1,6 +1,6 @@
 # How the accuracy was measured
 
-The model and its line (a score of 1.8389) were fixed first. Then each set below was measured once. Nothing was changed afterwards to improve the numbers. The tests in this repository fail if the model, the line or the calculation change.
+The model and its line (a score of 1.8389) were fixed first. Then each set below was measured once. Nothing was changed afterwards to improve the numbers. Only the rules for web pages had a second try, [on new pages](#web-pages-and-svg-images). The tests in this repository fail if the model, the line or the calculation change.
 
 Ranges are 95% confidence intervals.
 
@@ -86,6 +86,30 @@ It also reported all of 37 archives that we built by hand, most of them for a si
 
 The rules for disguised names raised no alarm on 37,528 names of ordinary programs, apart from one test file that really is a program called `.pdf`, and none on 488,000 different names of ordinary files.
 
+## Web pages and SVG images
+
+No model judges these, but [rules](../rules/README.md) that look for something deceptive pages do. We wrote three with the help of 6,632 ordinary pages. Then we froze them, and ran them once over pages that nobody had looked at. The limits were set before. In each group of ordinary pages, one rule may raise a false alarm on 0.5% at most, and all together on 1%. A rule also has to notice at least 8 of 10 pages that really do what it is about. An AI model that had seen neither the rules nor the code chose these from public repositories.
+
+| Rule | Noticed | False alarms | |
+|---|---|---|---|
+| `hidden-redirect`: opens another address and hides which one | **10 of 10** | 2 of 10,448 | **Part of the library** |
+| `asks-to-run-command`: copies a command and tells you to run it | 6 of 10 | 0 | In testing, so not part of the library |
+| `builds-download`: puts a file together and saves it | 1 of 7. We found no more | 1 | In testing, so not part of the library |
+
+| Ordinary pages, only with the rule in the library | False alarms | |
+|---|---|---|
+| HTML files from public repositories: exports from office programs and other tools, reports, manuals, forms, games, invoices in several languages | 0 of 4,158 | 0% (0.00 to 0.09) |
+| Web pages as they were saved from the web, from [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish) | 2 of 5,000 | 0.04% (0.01 to 0.15) |
+| SVG images from public repositories: drawings, charts, maps, icons, animations | 0 of 1,290 | 0% (0.00 to 0.30) |
+
+Only 12 of the SVG images contain scripts, so this says little about such images.
+
+**How many deceptive pages it notices, we cannot say.** Of the ten pages, one demonstrates an attack. The others are small tools and private pages that hide an address for harmless reasons. We also found 53 recent HTML files and 2 SVG images that had reached people as attachments, too few to prove anything.
+
+This was the second try. The first rules raised as few false alarms, but noticed only 6, 5 and 7 (in the order of the table) of ten pages that an AI model had written for each trick. We changed them with the help of pages that others had published, and collected everything above anew. We did not try a third time.
+
+A page of 10 MB with 140,000 scripts, the largest that is read, took 0.6 to 0.8 seconds in the browsers on our small server. The slowest page that we could build on purpose took 7.4 seconds. We looked for such pages by repeating small pieces at random.
+
 ## The calculation
 
 The numbers are only worth something if this code calculates them exactly like the code that was measured. It gave the same score for 5,298 programs from the ordinary ZIP archives above, for 710 others, and for 6,562 damaged copies. The browser tests compare every number in three browsers.
@@ -95,4 +119,4 @@ The numbers are only worth something if this code calculates them exactly like t
 - Real phones, and Safari itself (WebKit, on which it is built, was tested)
 - Microsoft Defender on the same files
 - The tools built into Windows and macOS for opening ZIP archives
-- Malware for other systems, and anything that is not a Windows program
+- Malware for other systems, and in documents, PDF files and scripts

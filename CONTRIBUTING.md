@@ -8,7 +8,7 @@ You do not have to know the whole code for any of these.
 
 | | What you send | When it is accepted |
 |---|---|---|
-| **A rule for web pages, or words of your language for an existing one** | One file in `rules/`, or a line in one. [How to write a rule](rules/README.md) | The tests pass. A new rule starts in testing, and is published after we have counted its false alarms |
+| **A rule for web pages, or words of your language for an existing one** | One file in `rules/`, or a line in one. [How to write a rule](rules/README.md) | The tests pass. A new rule starts in testing, and is published after [we have measured it](rules/README.md#from-testing-to-active) |
 | **A false alarm** | An issue with the name and version of the software, the official address where you got it, its SHA-256 and the report | Always. Please do not attach the file |
 | **Ordinary software that the model should know** | One line in [follow/software.txt](follow/software.txt) | It meets the conditions at the top of that file |
 | **A trick with names, or an ending that runs something** | A change in `src/name.ts` or `src/kind.ts`, with a test | It raises no alarm on our list of 488,000 names of ordinary files |

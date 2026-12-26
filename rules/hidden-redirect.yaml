@@ -1,6 +1,6 @@
 # When it is opened, the page goes to another address or shows what is there, and does not show in its source which address that is.
 # A page that has moved is ordinary: it says plainly where to. Large pages and programs may well decode something and also open an address.
-status: testing
+status: active
 message:
   en: opens another address and hides which one
   ja: 行き先を隠したまま、別のページを開こうとしています

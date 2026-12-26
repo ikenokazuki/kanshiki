@@ -137,7 +137,7 @@ test("the demo works without a network, and shows names as text", async ({ page,
   expect(await page.evaluate(() => new Promise((done) => { const script = Object.assign(document.createElement("script"), { src: "/page.js", onload: () => done("loaded"), onerror: () => done("blocked") }); document.head.append(script); }))).toBe("blocked");
   await context.setOffline(true);
 
-  for (const [button, title] of [["ordinary note", "Nothing unusual"], ["contradicts itself", "This may be malware"], ["dressed up", "This may be malware"], ["run a command", "This page behaves like pages that trick people"]] as const) {
+  for (const [button, title] of [["ordinary note", "Nothing unusual"], ["contradicts itself", "This may be malware"], ["dressed up", "This may be malware"], ["hides where", "This page behaves like pages that trick people"]] as const) {
     await page.getByRole("button", { name: button }).click();
     await expect(page.getByRole("article").first().getByRole("heading")).toContainText(title);
   }
