@@ -49,7 +49,7 @@ The name of the file is the name of the rule. Programs that use the library see 
 
 | Fact | True if |
 |---|---|
-| `encoded-address` | A script holds a web address in base64, hexadecimal digits, character codes or `%` signs, in reverse order, or in pieces |
+| `encoded-address` | A script holds a web address in base64, hexadecimal digits, character codes or `%` signs, in reverse order, or in pieces that stand next to each other. It does not find every way to hide one |
 | `embedded-file` | The page holds a program or an archive, a script with any text in base64 or codes, or at least 1,000 bytes of data that is not a picture, a font, sound or film. A link to save a table or a note does not count |
 | `little-text` | There are fewer than 600 letters to read |
 | `little-code` | The scripts have fewer than 30,000 characters, apart from data in them |
@@ -58,7 +58,7 @@ If you need another fact, open an issue. Facts are code, in [src/page.ts](../src
 
 ### How words are compared
 
-Capital letters, blanks and line breaks do not matter, and neither do tags in the middle of a word or the kind of quotation marks. `"po" + "wer"` is read as `power`, `a["b"]` as `a.b`, and what stands in base64 inside a script is searched as well. So write words the way people write them: `Win + R` also finds `<kbd>WIN</kbd>+<kbd>r</kbd>`.
+Capital letters, blanks and line breaks do not matter, and neither do tags in the middle of a word or the kind of quotation marks. `"po" + "wer"` is read as `power`, `a["b"]` as `a.b`, and what stands in base64 inside a script is searched as well. So write words the way people write them: `Win + R` also finds `<kbd>WIN</kbd>+<kbd>r</kbd>`. This has a price: a word is also found inside a longer one, such as `location =` in `cellLocation = 1`. The shorter the word, the more often that happens.
 
 There are no regular expressions, because with some of them a hostile page could keep the scan busy.
 

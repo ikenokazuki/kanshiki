@@ -39,6 +39,11 @@ describe("the places", () => {
     expect(scripts(`<script>words = "${b64("press these keys")}|${b64("the Windows key and R")}".split("|").map(atob)</script>`)[0]).toContain("pressthesekeysthewindowskeyandr");
     expect(scripts(`<script>eval(String.fromCharCode(${[..."powershell"].map((c) => c.charCodeAt(0)).join(", ")}))</script>`)[0]).toContain("powershell");
   });
+  test("what a script puts together is searched, too", () => {
+    expect(scripts(`<script>f(["po", "wer", "sh", "ell"].join(""))</script>`)[0]).toContain("powershell");
+    expect(scripts(`<script>f("llehsrewop".split("").reverse().join(""))</script>`)[0]).toContain("powershell");
+    expect([...readPage(`<script>x = [${b64(Uint8Array.from([80, 75, 3, 4, ...noise(60)])).match(/.{1,8}/g)!.map((s) => `"${s}"`).join()}].join("")</script>`).facts]).toContain("embedded-file");
+  });
   test("attributes can be told apart from text", () => {
     expect(readPage(`<a href="search-ms:x">a</a><svg><a xlink:href='b'></svg><input type=password disabled>`).anywhere).toContain("[href=search-ms:x][href=b][type=password][disabled=]");
   });
@@ -53,11 +58,12 @@ describe("the facts", () => {
     for (const code of [`atob("${b64(address)}")`, `atob("${b64(address).slice(0, 9)}" + "${b64(address).slice(9)}")`, `h("${Buffer.from(address).toString("hex")}")`, `f([${[...utf8(address)].join()}])`, `f([${[...utf8(address)].join(" , ")},\n])`, `unescape("${[...utf8(address)].map((c) => `%${c.toString(16)}`).join("")}")`]) expect(hidden(`<script>location = ${code}</script>`)).toBe(true);
     expect(hidden(`<script>location = "${address}"; atob("${b64("just a sentence")}")</script><a href="${address}">`)).toBe(false);
     // Put together while the script runs.
-    for (const code of [`"ht" + "tps://exam" + "ple.com/a"`, `["https", "://exam", "ple.com"].join("")`, `"${[...address].reverse().join("")}".split("").reverse().join("")`, `"${[...address].map((c) => `\\x${c.charCodeAt(0).toString(16)}`).join("")}"`, `start + end; start = "https://exam"; end = "ple.com"`]) expect(hidden(`<script>location = ${code}</script>`)).toBe(true);
+    for (const code of [`"ht" + "tps://exam" + "ple.com/a"`, `["https", "://exam", "ple.com"].join("")`, `"${[...address].reverse().join("")}".split("").reverse().join("")`, `"${[...address].map((c) => `\\x${c.charCodeAt(0).toString(16)}`).join("")}"`, `"https://exam" + "ple.com/a"`, `["https://exam", "ple.com"].join("")`]) expect(hidden(`<script>location = ${code}</script>`)).toBe(true);
     for (const page of [`<script>location = "${address}"</script>`, `<body><script>location = "${address}"</script>`]) expect(hidden(`<script>document.write(unescape("${[...utf8(page)].map((c) => `%${c.toString(16)}`).join("")}"))</script>`)).toBe(true);
     expect(hidden(`<script src="data:text/javascript;base64,${b64(`location = "${address}"`)}"></script>`)).toBe(true);
     // Written in the usual ways, so that anybody can read it.
-    for (const code of [String.raw`"https\x3A\x2F\x2Fexample.com\x2Fa"`, `(secure ? "https://ssl" : "http://www") + ".example.com"`, `"https://" + location.host`, `["${address}", "${address}"].join("")`, `"${address}".split("").reverse().join("")`, `"https://localhost" + path`]) expect(hidden(`<script>location = ${code}</script>`)).toBe(false);
+    for (const code of [String.raw`"https\x3A\x2F\x2Fexample.com\x2Fa"`, `(secure ? "https://ssl" : "http://www") + ".example.com"`, `"https://" + location.host`, `["${address}", "${address}"].join("")`, `"${address}".split("").reverse().join("")`, `"https://localhost" + path`, `"http://intranet"`, `"http://intranet" + path; open("http://intranet", "_blank"); list.join("")`, `"https://tile" + n + ".example.com/1.png"`, `"https://cdn" + ".example.com/a.js"`, `["https://www", ".example.com"].join("")`, `location.href.replace("http://", "https://"); text = lines.join("")`,
+      String.raw`JSON.parse("{\u0022url\u0022: \u0022https://example.com/a\u0022}").url`, String.raw`'\x3ca href=\x27https://example.com/a\x27\x3e'`, `["${"\\u3042".repeat(11_000)}", "${address}"]`]) expect([code.slice(0, 80), hidden(`<script>location = ${code}</script>`)]).toEqual([code.slice(0, 80), false]);
   });
   const facts = (html: string) => [...readPage(html).facts];
   test("embedded-file: programs, archives and much data that is not a picture", () => {
@@ -70,12 +76,19 @@ describe("the facts", () => {
     expect(facts("<p>Loading</p><script>a()</script>")).toEqual(["little-text", "little-code"]);
     expect(facts(`<p>${"word ".repeat(150)}</p><script>${"a();".repeat(10_000)}</script>`)).toEqual([]);
     expect(facts("<iframe srcdoc=a></iframe>".repeat(60))).toEqual([]); // too many to read them all
+  });
+  test("whole: says when there was more to read", () => {
+    const code = b64("a(); ".repeat(20_000)), much = `<video src="data:video/mp4;base64,${b64(noise(3.1e6))}"></video>`, whole = (html: string) => readPage(html).whole;
+    for (const html of ["<iframe srcdoc=a></iframe>".repeat(60), `${much}<script>eval(atob("${code}"))</script>`, `${much}<script src="data:text/javascript;base64,${code}"></script>`, `${much}<iframe src="data:text/html;base64,${code}"></iframe>`]) expect([html.slice(-60), whole(html)]).toEqual([html.slice(-60), false]);
+    for (const html of ["<iframe srcdoc=a></iframe>".repeat(40), `<script>eval(atob("${code}"))</script>`, much + much, `${much}<a download="a.csv" href="data:text/csv;base64,${code}">`]) expect([html.slice(-60), whole(html)]).toEqual([html.slice(-60), true]);
+  });
+  test("little-text and little-code, with data", () => {
     expect(facts(`<title>x</title><style>${"p { color: red } ".repeat(100)}</style><script>x="${b64("word ".repeat(10_000))}"</script>`)).toEqual(["embedded-file", "little-text", "little-code"]);
   });
 });
 
 describe("matches", () => {
-  const page: Page = { anywhere: "one two\ncopy\ngo", facts: new Set(["little-text"]), scripts: [{ script: "copy", facts: new Set() }, { script: "go", facts: new Set(["encoded-address"]) }] };
+  const page: Page = { anywhere: "one two\ncopy\ngo", whole: true, facts: new Set(["little-text"]), scripts: [{ script: "copy", facts: new Set() }, { script: "go", facts: new Set(["encoded-address"]) }] };
   const cases: [string, Condition[], boolean][] = [
     ["every condition is needed", [{ anywhere: ["one"] }, { anywhere: ["three"] }], false],
     ["one word of a condition is enough", [{ anywhere: ["three", "two"] }, { script: ["go", "stop"] }], true],
@@ -108,7 +121,7 @@ test("no input keeps it busy", () => {
   const fill = (s: string) => s.repeat(500_000 / s.length);
   const inputs = ["<", "<a ", "<p>", "<svg>", `<a x="`, "<a '", "<!--", "<script>", "<style>", "<svg><script><![CDATA[", "&", "&#", "%4", "<a onclick=x>", `<script>"+"</script>`, "<iframe srcdoc=a>"].map((s) => fill(s));
   inputs.push(`<a ${fill(" ")}`, `<a${fill("/")}`, `<a ${fill("= ")}`, `<${fill("a")}`, `<script>"${fill("a")}`, `<script>"${fill(" ")}`, `<script>${fill('"aaaaaaaaaaaaaaaa')}`, `<script>${fill("1,")}`, `<script>${fill("1 ,")}`, `<script>${fill("1  ")}`, `<script>${fill('"41')}`, `<script>${fill("\\u")}`, `<iframe srcdoc="${fill("&lt;iframe srcdoc=&quot;")}`,
-    `${"a".repeat(50)}${fill("\n")}`, `${"a".repeat(50)}\n${fill(" ")}`, fill(`${"a".repeat(50)}\n`), fill("--"), `<svg><script>${fill("</")}`, `<svg>${fill("<script></script>")}`, `<svg><script>${fill("<![CDATA[]]>")}`, `<a href="data:;base64,${fill("=")}a">`, `<p>a${fill("\u0301\u0323")}`, `<p>${fill("\ufdfa")}`, `<script>${fill("%c3x")}`, `<script>"${fill("ab")}`, `<script>${fill("0x1,")}`, `<svg><script>${fill("</x:")}`);
+    `${"a".repeat(50)}${fill("\n")}`, `${"a".repeat(50)}\n${fill(" ")}`, fill(`${"a".repeat(50)}\n`), fill("--"), `<svg><script>${fill("</")}`, `<svg>${fill("<script></script>")}`, `<svg><script>${fill("<![CDATA[]]>")}`, `<a href="data:;base64,${fill("=")}a">`, `<p>a${fill("\u0301\u0323")}`, `<p>${fill("\ufdfa")}`, `<script>${fill("%c3x")}`, `<script>"${fill("ab")}`, `<script>${fill("0x1,")}`, `<svg><script>${fill("</x:")}`, `<script>${fill('"//a."')}`, `<script>${fill(`"//a"${" ".repeat(99)},`)}`, `<script>"//a.";${fill("\\x2f")}`);
   for (const xml of [false, true]) for (const input of inputs) {
     const start = performance.now();
     readPage(input, xml);

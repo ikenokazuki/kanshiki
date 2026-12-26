@@ -23,6 +23,10 @@ examples:
     - <script>location.replace("/moc.elpmaxe//:sptth".split("").reverse().join(""))</script>
     - <iframe id="frame"></iframe><script>frame.src = atob("Ly9leGFtcGxlLmNvbS8=")</script>
     - <body data-to="aHR0cHM6Ly9leGFtcGxlLmNvbS8="><script>window.open(atob(document.body.dataset.to))</script>
+    - <script>location.assign(atob("aHR0cHM6Ly9leGFtcGxlLmNvbS8="))</script>
+    - <script>location = CryptoJS.AES.decrypt(sent, key).toString(CryptoJS.enc.Utf8)</script>
+    - <form id="form"></form><script>form.action = atob("aHR0cHM6Ly9leGFtcGxlLmNvbS8="); form.submit()</script>
+    - <script>document.write(atob("PG1ldGEgaHR0cC1lcXVpdj0icmVmcmVzaCIgY29udGVudD0iMDt1cmw9aHR0cHM6Ly9leGFtcGxlLmNvbS8iPg=="))</script>
   ordinary:
     - <meta http-equiv="refresh" content="0; url=https://example.com/new"> This page has moved.
     - <script>location.replace("https://example.com/new")</script>

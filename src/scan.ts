@@ -1,7 +1,7 @@
 import { contentKind, extension, HEAD_BYTES, nameKind } from "./kind.ts";
 import { type Model, score } from "./model.ts";
 import { isDisguised, RUNS } from "./name.ts";
-import { type Condition, decodePage, matches, PAGES, readPage } from "./page.ts";
+import { type Condition, decodePage, matches, type Page, PAGES, readPage } from "./page.ts";
 import { features } from "./pe.ts";
 import { published } from "./rules.ts" with { type: "macro" };
 import { type Budget, openZip, Unreadable } from "./zip.ts";
@@ -132,12 +132,13 @@ export async function scan(file: Blob, { name, model, timeout = 30_000, onProgre
     const xml = item.names.map((n) => PAGES.get(extension(n))).find((x) => x !== undefined);
     if (head?.length && xml !== undefined) {
       const b = await readAll(item, path, MAX_PAGE);
-      let met: typeof RULES = [];
+      let page: Page | null = null, met: typeof RULES = [];
       try {
-        const page = b && readPage(decodePage(b), xml);
-        if (page) met = RULES.filter(({ all }) => matches(all, page));
+        page = b && readPage(decodePage(b), xml);
+        met = RULES.filter(({ all }) => page && matches(all, page));
       } catch { item.broken = true; } // a page that exceeds what the browser can hold must not end the scan
       for (const { id } of met) find(id, path);
+      if (page && !page.whole) skip("too-large", path);
     }
 
     // Tools find an archive by its end, whatever stands in front.

@@ -106,7 +106,7 @@ const report = await scan(new Blob([await readFile("setup.exe")]), { name: "setu
 - **It looks into Windows programs, web pages and SVG images, and into nothing else.** Documents, PDF files and scripts are recognized by type and name only.
 - **On web pages and SVG images it knows only one trick so far**: the page opens another address and hides which one. A fake login page that does not do this goes unnoticed. [Rules](rules/README.md) for two other tricks are in testing. We also tried a model for such pages and dropped it, because it did not hold up on real attachments.
 - It does not open encrypted ZIP files, RAR, 7z or other archives. It says so in `unchecked`, and still judges the names in an encrypted ZIP.
-- It does not judge programs larger than 30 MB, or pages larger than 10 MB. It says so in `unchecked`.
+- It does not judge programs larger than 30 MB or pages larger than 10 MB, and it stops reading a page that holds dozens of others. It says so in `unchecked`.
 - It does not verify signatures. Signed malware is where it is weakest: it recognized 10 of 51.
 - Someone who has the model and the rules can shape a file so that it passes. This is true of every scanner that runs on the reader's side.
 
@@ -120,7 +120,7 @@ Chrome and Edge 103, Firefox 114, Safari 16.4, or newer. The tests run in Chromi
 
 A rule for a new trick is one small file and contains no code. [CONTRIBUTING.md](CONTRIBUTING.md) lists what else can be done in one sitting and how to set everything up, and [ROADMAP.md](ROADMAP.md) what is planned. To try the library, run `bun run demo`.
 
-There is no malware in this repository. The tests build harmless files that only have the shape of dangerous ones. If you find a way past the library, please [tell us privately](SECURITY.md).
+There is no malware in this repository. The tests build harmless files that only have the shape of dangerous ones. If the library passes over a part of a file without saying so, please [tell us privately](SECURITY.md).
 
 ## License
 

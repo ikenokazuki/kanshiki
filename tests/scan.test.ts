@@ -52,6 +52,7 @@ describe("web pages and SVG images", () => {
     for (const name of ["a.txt", "a.md", "html"]) expect(await check(name, utf8(trick))).toEqual(NOTHING as never);
   });
   test("says when a page is too large", async () => {
+    expect(await check("a.html", utf8(trick + "<iframe srcdoc=a></iframe>".repeat(60)))).toEqual({ verdict: "unchecked", findings: [], unchecked: [{ reason: "too-large", path: ["a.html"], count: 1 }] });
     expect(await check("a.html", concat(utf8(trick), new Uint8Array(10 << 20)))).toEqual({ verdict: "unchecked", findings: [], unchecked: [{ reason: "too-large", path: ["a.html"], count: 1 }] });
   });
 });

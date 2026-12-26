@@ -68,6 +68,11 @@ test("ordinary pages that are too long for an example", () => {
   ]) expect(rules().filter(({ all }) => matches(all, readPage(page))).map(({ id }) => id)).toEqual([]);
 });
 
+test("hidden-redirect is about pages with hardly anything else in them", () => {
+  const { all } = rules().find((r) => r.id === "hidden-redirect")!, trick = `<script>location.href = atob("aHR0cHM6Ly9leGFtcGxlLmNvbS8=")</script>`, fires = (page: string) => matches(all, readPage(page));
+  expect([fires(trick), fires(`${trick}<p>${"word ".repeat(160)}</p>`), fires(`${trick}<script>${"a();".repeat(8_000)}</script>`)]).toEqual([true, false, false]);
+});
+
 test("all rules can be read, and only active ones are published", () => {
   const active = rules().filter((r) => r.status === "active").map((r) => r.id);
   expect(published().map((r) => r.id)).toEqual(active);

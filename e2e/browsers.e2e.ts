@@ -169,12 +169,13 @@ test("hostile pages do not hold it up or break it", async ({ page, browserName }
     const { scanFile } = window as unknown as { scanFile: (file: Blob, o: ScanFileOptions) => Promise<Report> };
     const fill = (s: string) => s.repeat((10 << 20) / new Blob([s]).size - 100), name = "a.html", times: [number, string, Report][] = [];
     for (const start of ["<", "<a ", "<a '", "<!--", "<p>", "&#", '<script>"aaaaaaaaaaaaaaaa']) await one(fill(start));
-    for (const [start, more] of [["<p>", "a"], ["<p>", " "], ["<p>é", "é"], ["<p>あ", " "], ["<p>a", "\u0301\u0323"], ["<p>", "\ufdfa"], ["<svg>", "<script></script>"], ["<script>", "%c3x"], ["<script>", "\n"], ['<script>"', "a"], ['<script>"', "%41"], ["<script>[", "80,"], ['<a href="', "a"], ["<a ", "= "], ['<a href="data:application/zip;base64,', "QUFB"], [`${"a".repeat(50)}\n`, " "]] as const) await one(start + fill(more));
+    for (const [start, more] of [["<p>", "a"], ["<p>", " "], ["<p>é", "é"], ["<p>あ", " "], ["<p>a", "\u0301\u0323"], ["<p>", "\ufdfa"], ["<svg>", "<script></script>"], ["<script>", "%c3x"], ["<script>", "\n"], ['<script>"', "a"], ['<script>"', "%41"], ["<script>[", "80,"], ["<script>あ", '"YWFhYWFhYWFhYWFh"'], ["<script>", "\\x22//a."], ['<a href="', "a"], ["<a ", "= "], ['<a href="data:application/zip;base64,', "QUFB"], [`${"a".repeat(50)}\n`, " "]] as const) await one(start + fill(more));
     return times.sort((a, b) => b[0] - a[0]);
     async function one(text: string) { const t = performance.now(), report = await scanFile(new Blob([text]), { name }); times.push([performance.now() - t, text.slice(0, 30), report]); }
   });
   console.log(`${browserName}: slowest hostile page of 10 MB ${slow[0]![0].toFixed(0)} ms (${slow[0]![1]})`);
-  for (const [ms, start, { unchecked }] of slow) expect([start, ms < 20_000, unchecked]).toEqual([start, true, []]);
+  // Of ten megabytes of text in codes, it reads only the beginning, and has to say so.
+  for (const [ms, start, { unchecked }] of slow) expect([start, ms < 20_000, unchecked.map((x) => x.reason)]).toEqual([start, true, start.startsWith("<script>[80,") ? ["too-large"] : []]);
 });
 
 test("the time does not grow faster than the page", async ({ page }) => {
