@@ -1,0 +1,28 @@
+# The page puts a command on the clipboard and tells the reader to run it, often as a "check that you are human" ("ClickFix").
+# A copy button alone is ordinary, and so is a manual that mentions the Run dialog or a terminal.
+status: testing
+message:
+  en: copies a command and tells you to run it on your computer
+  ja: コマンドをコピーさせ、自分のパソコンで実行させようとしています
+all:
+  # It copies something.
+  - script: ["clipboard.writeText(", "clipboard.write(", 'execCommand("copy"', "clipboardData.setData("]
+  # It says which keys to press: those that open the Run dialog of Windows, or those that paste.
+  - anywhere: ["Win + R", "Windows + R", "Windows key", "Windows logo key", "Windows button", "Winkey", "Windows-Taste", "Winキー", "Windowsキー", "Windows 键", "Windows 徽标键", "Windows 키", "Run dialog", "Run box", "ファイル名を指定して実行",
+      "Ctrl + V", "Control + V", "Strg + V", "⌘ + V", "⌘V", "Cmd + V", "Command + V"]
+  # Pasting alone is ordinary, so there must also be a place where commands or addresses are pasted.
+  - anywhere: ["Win + R", "Windows + R", "Windows key", "Windows logo key", "Windows button", "Winkey", "Windows-Taste", "Winキー", "Windowsキー", "Windows 键", "Windows 徽标键", "Windows 키", "Run dialog", "Run box", "ファイル名を指定して実行",
+      "PowerShell", "Terminal", "ターミナル", "终端", "터미널", "cmd.exe", "Command Prompt", "コマンドプロンプト", "Eingabeaufforderung", "Símbolo del sistema", "Invite de commandes", "命令提示符", "명령 프롬프트",
+      "File Explorer", "エクスプローラー", "address bar", "アドレスバー"]
+examples:
+  suspicious:
+    - <button onclick="navigator.clipboard.writeText('echo hello')">Copy</button> Press <kbd>Win</kbd> + <kbd>R</kbd>, then <kbd>Ctrl</kbd> + <kbd>V</kbd>
+    - <script>button.onclick = () => { text.select(); document.execCommand('copy') }</script> Open Terminal and press ⌘ + V
+    - <a onclick="navigator['clipboard']['writeText']('echo hello')">コピー</a> Windows キーを押しながら R を押します
+  ordinary:
+    - <button onclick="navigator.clipboard.writeText(location.href)">Copy the link</button> Then press Ctrl + V in your message
+    - <h1>Shortcuts</h1> Win + R opens the Run dialog, Ctrl + V pastes
+    - <button onclick="navigator.clipboard.writeText(code)">Copy</button> The example runs in PowerShell and in a terminal
+sources:
+  - https://attack.mitre.org/techniques/T1204/004/
+  - https://www.microsoft.com/en-us/security/blog/2025/08/21/think-before-you-clickfix-analyzing-the-clickfix-social-engineering-technique/

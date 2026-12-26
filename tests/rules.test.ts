@@ -1,0 +1,59 @@
+import { describe, expect, test } from "bun:test";
+import { matches, readPage } from "../src/page.ts";
+import { checkRule, published, rules, sentences } from "../src/rules.ts";
+
+const good = `
+status: testing
+message: { en: does something, ja: 何かをします }
+all:
+  - script: [Navigator.Clipboard]
+  - anywhere: ["Win + R"]
+    fact: [little-text]
+examples: { suspicious: [a, b, c], ordinary: [d, e, f] }
+sources: ["https://example.com/"]
+`;
+
+test("a rule can be written the way people write", () => {
+  expect(checkRule("some-rule", good)).toEqual({ id: "some-rule", status: "testing", message: { en: "does something", ja: "何かをします" }, all: [{ script: ["navigator.clipboard"] }, { anywhere: ["win+r"], fact: ["little-text"] }], examples: { suspicious: ["a", "b", "c"], ordinary: ["d", "e", "f"] } });
+});
+
+describe("mistakes are refused, with the name of the rule", () => {
+  const mistakes: [string, string, RegExp][] = [
+    ["a misspelled place", good.replace("script:", "scripts:"), /scripts/],
+    ["a misspelled field", good.replace("status:", "state:"), /status/],
+    ["an unknown field", `${good}\nseverity: high`, /severity/],
+    ["an unknown fact", good.replace("little-text", "litle-text"), /litle-text/],
+    ["another status", good.replace("testing", "on"), /status/],
+    ["only one condition", good.replace(/  - script.*\n/, ""), /two conditions/],
+    ["an empty condition", good.replace("script: [Navigator.Clipboard]", "script: []"), /script/],
+    ["a word without letters", good.replace("Win + R", "  "), /anywhere/],
+    ["a word that is not text", good.replace('"Win + R"', "404"), /anywhere/],
+    ["a word instead of a list", good.replace('["Win + R"]', '"Win + R"'), /anywhere/],
+    ["a missing language", good.replace(", ja: 何かをします", ""), /message/],
+    ["too few examples", good.replace("[d, e, f]", "[d, e]"), /examples/],
+    ["no source", good.replace('["https://example.com/"]', "[]"), /source/],
+    ["a source that is not a link", good.replace("https://example.com/", "a friend"), /source/],
+    ["no conditions", good.replace(/all:[^]*?(?=examples)/, ""), /conditions/],
+    ["something else", "- hello", /some-rule/],
+    ["broken YAML", "a: [", /some-rule/],
+  ];
+  for (const [name, text, message] of mistakes) test(name, () => {
+    expect(() => checkRule("some-rule", text)).toThrow(message);
+    expect(() => checkRule("some-rule", text)).toThrow(/some-rule/);
+  });
+  test("a name with other letters", () => expect(() => checkRule("Some rule", good)).toThrow(/name/));
+  test("a name that means something else already", () => expect(() => checkRule("encrypted", good)).toThrow(/name/));
+});
+
+describe("the examples of the rules", () => {
+  for (const { id, all, examples } of rules()) for (const [kind, pages] of Object.entries(examples)) for (const page of pages) test(`${id}, ${kind}: ${page.slice(0, 60)}`, () => {
+    expect(matches(all, readPage(page, page.startsWith("<svg")))).toBe(kind === "suspicious");
+    expect(page.replace(/https?:\/\/(?:example\.(?:com|org|net)|www\.w3\.org)\//g, "")).not.toMatch(/https?:/); // no real addresses
+  });
+});
+
+test("all rules can be read, and only active ones are published", () => {
+  const active = rules().filter((r) => r.status === "active").map((r) => r.id);
+  expect(published().map((r) => r.id)).toEqual(active);
+  expect(Object.keys(sentences())).toEqual(active);
+});

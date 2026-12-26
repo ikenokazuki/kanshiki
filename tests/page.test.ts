@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+import { type Condition, decodePage, matches, type Page, readPage } from "../src/page.ts";
+
+const b64 = (s: string | Uint8Array) => Buffer.from(s).toString("base64"), utf8 = (s: string) => new TextEncoder().encode(s);
+const scripts = (html: string, xml = false) => readPage(html, xml).scripts.map((s) => s.script).filter((s) => s.length);
+const hidden = (html: string) => readPage(html).scripts.some((s) => s.facts.has("encoded-address"));
+const noise = (n: number) => { let x = 1; return Uint8Array.from({ length: n }, () => (x = x * 48271 % 2147483647) >> 8); };
+
+describe("the places", () => {
+  test("the layout of a page and tags inside a word do not matter", () => {
+    expect(readPage("<p>Press <kbd>W<b>in</b></kbd>&nbsp;+\n R, then C&#116;rl&plus;V").anywhere).toContain("presswin+r,thenctrl+v");
+    expect(readPage("<p>po\u200bwer\u00adshell ＷＩＮ").anywhere).toContain("powershellwin");
+  });
+  test("scripts, event attributes and javascript: addresses stand each on their own", () => {
+    expect(scripts(`<body onload="a()"><script>b()</script><a href=" java\nscript:c()">x</a><img src=x onerror=d()>`).sort()).toEqual(["a()", "b()", "d()", "javascript:c()"]);
+  });
+  test("a script ends where a browser ends it", () => {
+    expect(scripts("<script>a('<p></p>')</SCRIPT >b()<script>c()</script\n>")).toEqual([`a("<p></p>")`, "c()"]);
+    expect(scripts("<script>never closed")).toEqual(["neverclosed"]);
+    expect(scripts("<!-- <script>a()</script> --><script>b()</script>")).toEqual(["b()"]);
+    expect(scripts("<!-- --!><script>b()</script><!--><a = onclick=c()>").sort()).toEqual(["b()", "c()"]); // wrong, but browsers read it
+  });
+  test("SVG images follow the rules of XML", () => {
+    expect(scripts(`<svg xmlns:s="x"><script href="a"/><s:script><![CDATA[a("</script>")]]></s:script><style>p{}</style><rect onclick="b&#40;)"/></svg>`, true).sort()).toEqual([`a("</script>")`, "b()"]);
+    expect(readPage(`<svg><style>.much{}</style><title>T</title><text>Hi</text></svg>`, true).anywhere).toStartWith("thi\n");
+  });
+  test("simple disguises of code are undone", () => {
+    expect(scripts(String.raw`<script>window["lo" + 'cat' +"\x69\u006f\u{6e}"] = 1; f(unescape("%70%6f%77er"))</script>`)).toEqual([`window.location=1;f(unescape("power"))`]);
+    expect(scripts(`<script>eval(atob("${b64("navigator.clipboard")}"))</script>`)[0]).toContain("navigator.clipboard");
+    expect(scripts(`<script>eval("${Buffer.from("navigator.clipboard").toString("hex")}")</script>`)[0]).toContain("navigator.clipboard");
+    expect(scripts(`<script>eval(String.fromCharCode(${[..."powershell"].map((c) => c.charCodeAt(0)).join(", ")}))</script>`)[0]).toContain("powershell");
+  });
+  test("attributes can be told apart from text", () => {
+    expect(readPage(`<a href="search-ms:x">a</a><svg><a xlink:href='b'></svg><input type=password disabled>`).anywhere).toContain("[href=search-ms:x][href=b][type=password][disabled=]");
+  });
+  test("pages inside a page are read, too", () => {
+    for (const inside of [`<iframe srcdoc="<script>a()</script>">`, `<iframe src="data:text/html;base64,${b64("<script>a()</script>")}">`, `<iframe src="data:text/html,%3Cscript>a()%3C/script>">`, `<script>document.write(atob("${b64("<body><script>a()</script>")}"))</script>`]) expect(scripts(inside)).toContain("a()");
+  });
+});
+
+describe("the facts", () => {
+  test("encoded-address: a script with a web address that nobody can read", () => {
+    const address = "https://example.com/a";
+    for (const code of [`atob("${b64(address)}")`, `atob("${b64(address).slice(0, 9)}" + "${b64(address).slice(9)}")`, `h("${Buffer.from(address).toString("hex")}")`, `f([${[...utf8(address)].join()}])`, `unescape("${[...utf8(address)].map((c) => `%${c.toString(16)}`).join("")}")`]) expect(hidden(`<script>location = ${code}</script>`)).toBe(true);
+    expect(hidden(`<script>location = "${address}"; atob("${b64("just a sentence")}")</script><a href="${address}">`)).toBe(false);
+  });
+  const facts = (html: string) => [...readPage(html).facts];
+  test("embedded-file: programs, archives and much data that is not a picture", () => {
+    const zip = Uint8Array.from([80, 75, 3, 4, ...noise(60)]), png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, ...noise(5000)]);
+    for (const html of [`<script>x="${b64(zip)}"</script>`, `<a download href="data:application/zip;base64,${b64(zip)}">`, `<input type=hidden value="${b64(noise(2000))}">`, `<p hidden>${b64(noise(2000))}</p>`, `<script>x=[${noise(2000).join()}]</script>`, `<script>x="${b64("text ".repeat(1000))}"</script>`, `<script>x="${b64(noise(4e6))}"</script>`, `<script>x=[${[...zip].map((n) => `0x${n.toString(16)}`).join(", ")}]</script>`, `<textarea hidden>\n${b64(noise(2000)).replace(/.{76}/g, "$&\n")}\n</textarea>`, `<script>x=\`${b64(noise(2000)).replace(/.{64}/g, "$&\n")}\`</script>`, `<script>x=["${Array.from({ length: 30 }, (_, i) => b64(noise(3000).slice(i * 60, i * 60 + 60))).join('","')}"]</script>`]) expect(facts(html)).toContain("embedded-file");
+    const svg = `<?xml version="1.0"?>\n<!-- made by hand -->\n<svg>${"<g/>".repeat(1000)}</svg>`;
+    for (const html of [`<img src="data:image/svg+xml;base64,${b64(svg)}">`, `<meta content="${b64(noise(300))}">`.repeat(10), `<img src="data:image/png;base64,${b64(png)}">`, `<script>x="${b64(png)}"</script>`, `<script>x="${b64(noise(100))}"</script>`, `<script>x="${"text ".repeat(1000)}"</script>`, `<script>x=[${Array.from(noise(2000), (n) => n + 1).join()}]</script>`]) expect(facts(html)).not.toContain("embedded-file");
+  });
+  test("little-text and little-code", () => {
+    expect(facts("<p>Loading</p><script>a()</script>")).toEqual(["little-text", "little-code"]);
+    expect(facts(`<p>${"word ".repeat(100)}</p><script>${"a();".repeat(10_000)}</script>`)).toEqual([]);
+    expect(facts(`<title>x</title><style>${"p { color: red } ".repeat(100)}</style><script>x="${b64("word ".repeat(10_000))}"</script>`)).toEqual(["embedded-file", "little-text", "little-code"]);
+  });
+});
+
+describe("matches", () => {
+  const page: Page = { anywhere: "one two", facts: new Set(["little-text"]), scripts: [{ script: "copy", facts: new Set() }, { script: "go", facts: new Set(["encoded-address"]) }] };
+  const cases: [string, Condition[], boolean][] = [
+    ["every condition is needed", [{ anywhere: ["one"] }, { anywhere: ["three"] }], false],
+    ["one word of a condition is enough", [{ anywhere: ["three", "two"] }, { script: ["go", "stop"] }], true],
+    ["a condition can be met in different places", [{ script: ["x"], fact: ["little-text"] }, { script: ["x"], anywhere: ["one"] }], true],
+    ["conditions about scripts mean the same script", [{ script: ["copy"] }, { script: ["go"] }], false],
+    ["so do facts about scripts", [{ script: ["copy"] }, { fact: ["encoded-address"] }], false],
+    ["and are met by one that has it all", [{ script: ["go"] }, { fact: ["encoded-address"] }, { fact: ["little-text"] }], true],
+  ];
+  for (const [name, all, result] of cases) test(name, () => expect(matches(all, page)).toBe(result));
+});
+
+test("the text is read in the encoding that a browser takes", () => {
+  const sjis = Uint8Array.from([...utf8('<meta charset="shift_jis">'), 0x83, 0x65, 0x83, 0x58, 0x83, 0x67]);
+  expect(decodePage(sjis)).toEndWith("テスト");
+  for (const [label, bom] of [["utf-16le", [0xff, 0xfe]], ["utf-16be", [0xfe, 0xff]]] as const) {
+    const bytes = [..."<p>é"].flatMap((c) => { const n = c.charCodeAt(0); return label === "utf-16le" ? [n & 255, n >> 8] : [n >> 8, n & 255]; });
+    expect(decodePage(Uint8Array.from([...bom, ...bytes]))).toBe("<p>é");
+    expect(decodePage(Uint8Array.from(bytes))).toBe("<p>é");
+  }
+  expect(decodePage(utf8("<meta charset=utf-16>é"))).toEndWith("é"); // it could not say so if it were true
+  expect(decodePage(utf8("<meta charset=nonsense>é"))).toEndWith("é");
+  expect(decodePage(new Uint8Array())).toBe("");
+});
+
+test("no input keeps it busy", () => {
+  const fill = (s: string) => s.repeat(500_000 / s.length);
+  const inputs = ["<", "<a ", "<p>", "<svg>", `<a x="`, "<a '", "<!--", "<script>", "<style>", "<svg><script><![CDATA[", "&", "&#", "%4", "<a onclick=x>", `<script>"+"</script>`, "<iframe srcdoc=a>"].map((s) => fill(s));
+  inputs.push(`<a ${fill(" ")}`, `<a${fill("/")}`, `<a ${fill("= ")}`, `<${fill("a")}`, `<script>"${fill("a")}`, `<script>"${fill(" ")}`, `<script>${fill('"aaaaaaaaaaaaaaaa')}`, `<script>${fill("1,")}`, `<script>${fill("1 ,")}`, `<script>${fill("1  ")}`, `<script>${fill('"41')}`, `<script>${fill("\\u")}`, `<iframe srcdoc="${fill("&lt;iframe srcdoc=&quot;")}`,
+    `${"a".repeat(50)}${fill("\n")}`, `${"a".repeat(50)}\n${fill(" ")}`, fill(`${"a".repeat(50)}\n`), fill("--"), `<script>"${fill("ab")}`, `<script>${fill("0x1,")}`, `<svg><script>${fill("</x:")}`);
+  for (const xml of [false, true]) for (const input of inputs) {
+    const start = performance.now();
+    readPage(input, xml);
+    expect([input.slice(0, 30), performance.now() - start < 1500]).toEqual([input.slice(0, 30), true]);
+  }
+}, 60_000);

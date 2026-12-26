@@ -1,0 +1,23 @@
+# The page carries a file inside itself, puts it together and has it saved ("HTML smuggling"). Nothing is fetched, so no filter on the way sees the file.
+# A button for "save as CSV" is ordinary: it builds the file from what the page shows.
+status: testing
+message:
+  en: puts together a file that is hidden inside it and has you save it
+  ja: 中に隠したファイルを組み立てて、保存させようとしています
+all:
+  # It has something saved.
+  - anywhere: [".download =", 'setAttribute("download"', 'attr("download"', "[download=", "msSaveBlob(", "msSaveOrOpenBlob(", "saveAs("]
+  - fact: [embedded-file]
+  # Large programs inside a page, such as those that draw charts, hold data and can save pictures.
+  - fact: [little-code]
+examples:
+  suspicious:
+    - <script>const bytes = Uint8Array.from(atob("UEsDBAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAYS50eHRoZWxsb1BLAQIKAAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAAAAAAAAAAAAAAAAAAABhLnR4dFBLBQYAAAAAAQABADMAAAAoAAAAAAA="), (c) => c.charCodeAt(0)); a.href = URL.createObjectURL(new Blob([bytes])); a.download = "report.zip"</script>
+    - <a download="report.zip" href="data:application/zip;base64,UEsDBAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAYS50eHRoZWxsb1BLAQIKAAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAAAAAAAAAAAAAAAAAAABhLnR4dFBLBQYAAAAAAQABADMAAAAoAAAAAAA=">Report</a>
+    - <svg xmlns="http://www.w3.org/2000/svg"><script>const bytes = "504b0304" + "0a000000000000002100"; a.setAttribute("download", "report.zip")</script></svg>
+  ordinary:
+    - <script>a.href = URL.createObjectURL(new Blob([rows.join("\n")])); a.download = "table.csv"</script>
+    - <a download="logo.png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ">Logo</a>
+    - <a download href="https://example.com/report.zip">Report</a>
+sources:
+  - https://attack.mitre.org/techniques/T1027/006/
