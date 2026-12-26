@@ -1,6 +1,9 @@
 /** Reads a web page or an SVG image without running it, and sorts what is in it into the places that the rules in rules/ look at. */
 import { contentKind } from "./kind.ts";
 
+/** The endings of what a browser opens as a page. True: by the rules of XML. */
+export const PAGES = new Map([["html", false], ["htm", false], ["shtml", false], ["shtm", false], ["ehtml", false], ["xhtml", true], ["xhtm", true], ["xht", true], ["svg", true]]);
+
 /**
  * What can be found out without a list of words.
  * encoded-address: a script with a web address in a form that nobody can read. embedded-file: a program or an archive, or much data that is not a picture.
@@ -31,59 +34,71 @@ export function matches(all: Condition[], page: Page): boolean {
   return !open.length || page.scripts.some(({ script, facts }) => open.every((c) => found(c.script, script) || isTrue(c.fact, facts)));
 }
 
-/** In lower case and without blanks, so that neither the layout nor a tag in the middle of a word matters. Quotation marks are all ", and a["b"] is a.b. */
+/** In pieces, because a row of a million accents would take minutes, and without two characters that become a whole sentence, because a million of them would take gigabytes. */
+const normalize = (s: string) => s.replace(/[\ufdfa\ufdfb]/g, "").replace(/[^]{1,1000}/g, (piece) => piece.normalize("NFKC"));
+
+/**
+ * In lower case and without blanks, so that neither the layout nor a tag in the middle of a word matters.
+ * Quotation marks are all ", a["b"] is a.b, and comparisons are \u2260, so that "x =" finds only where x is set.
+ */
 export function plain(s: string): string {
-  s = /[^\0-\x7f]/.test(s) ? s.normalize("NFKC").toLowerCase().replace(/[\s\p{Cc}\p{Default_Ignorable_Code_Point}]+/gu, "") : s.toLowerCase().replace(/[\0- \x7f]+/g, "");
-  return s.replace(/['`]/g, '"').replace(/\["([a-z_$][\w$]*)"\]/g, ".$1");
+  s = /[^\0-\x7f]/.test(s) ? normalize(s).toLowerCase().replace(/[\s\p{Cc}\p{Default_Ignorable_Code_Point}]{1,999}/gu, "") : s.toLowerCase().replace(/[\0- \x7f]{1,999}/g, "");
+  return s.replace(/['`]/g, '"').replace(/[=!]==?/g, "\u2260").replace(/\["([a-z_$][\w$]*)"\]/g, ".$1");
 }
 
-/** The text of a page, in the encoding that a browser takes. */
+/** The text of a page, in the encoding that a browser takes. Without a mark in front, it sees UTF-16 only if the page begins with <? in it. */
 export function decodePage(b: Uint8Array): string {
-  const wide = b[0] === 0xff && b[1] === 0xfe || b[1] === 0 ? "utf-16le" : b[0] === 0xfe && b[1] === 0xff || b[0] === 0 ? "utf-16be" : "";
-  const said = /(?:charset|encoding)\s*=\s*["']?\s*([\w:-]+)/i.exec(String.fromCharCode(...b.subarray(0, 1024)))?.[1] ?? "";
-  try {
-    // A page in UTF-16 cannot say so in letters of one byte.
-    return new TextDecoder(wide || (b[0] === 0xef && b[1] === 0xbb || /^utf-?16/i.test(said) ? "" : said) || "utf-8").decode(b);
-  } catch { return new TextDecoder().decode(b); }
+  const starts = (...bytes: number[]) => bytes.every((byte, i) => b[i] === byte);
+  const wide = starts(0xff, 0xfe) || starts(0x3c, 0, 0x3f) ? "utf-16le" : starts(0xfe, 0xff) || starts(0, 0x3c, 0, 0x3f) ? "utf-16be" : "";
+  const said = /<(?:meta|\?xml)\s[^>]*?(?:charset|encoding)\s*=\s*["']?\s*([\w:-]+)/i.exec(new TextDecoder("latin1").decode(b.subarray(0, 8192)))?.[1];
+  let decoder = new TextDecoder(wide || "utf-8");
+  if (!wide && said && !starts(0xef, 0xbb)) try {
+    const other = new TextDecoder(said);
+    if (!other.encoding.startsWith("utf-16")) decoder = other; // which cannot be said in letters of one byte
+  } catch { /* no browser knows it either */ }
+  return decoder.decode(b);
 }
 
-/** In characters, as they stand in the page. */
-const LITTLE_TEXT = 300, LITTLE_CODE = 30_000, MUCH_DATA = 1_000;
+/** The first two in characters, without the blanks in the text. The last in bytes. */
+const LITTLE_TEXT = 300, LITTLE_CODE = 30_000, MUCH_DATA = 2_000;
 /** A page can hold pages and packed code, which can hold more. Beyond MAX_UNPACKED, only the START of each piece is unpacked. */
-const MAX_PAGES = 50, MAX_UNPACKED = 4 << 20, START = 60_000;
+const MAX_PAGES = 50, MAX_READ = 30 << 20, MAX_UNPACKED = 4 << 20, START = 60_000;
 
 const letter = (code: number) => code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", plus: "+", colon: ":", sol: "/", bsol: "\\", period: ".", comma: ",", lpar: "(", rpar: ")", lsqb: "[", rsqb: "]", equals: "=", semi: ";", num: "#", lowbar: "_", grave: "`", newline: "\n", tab: "\t", excl: "!", percnt: "%", quest: "?" };
+const ACCENTS = new Map([["grave", "\u0300"], ["acute", "\u0301"], ["circ", "\u0302"], ["tilde", "\u0303"], ["uml", "\u0308"], ["ring", "\u030a"], ["cedil", "\u0327"]]);
+const BLANKS = "nbsp ensp emsp thinsp hairsp numsp puncsp shy zwj zwnj nobreak zerowidthspace";
+const NAMED = new Map(Object.entries({ ...Object.fromEntries(BLANKS.split(" ").map((name) => [name, " "])), amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", plus: "+", colon: ":", sol: "/", bsol: "\\", period: ".", comma: ",", lpar: "(", rpar: ")", lsqb: "[", rsqb: "]", equals: "=", semi: ";", num: "#", lowbar: "_", grave: "`", newline: "\n", tab: "\t", excl: "!", percnt: "%", quest: "?" }));
+const named = (name: string) => NAMED.get(name) ?? (ACCENTS.has(name.slice(1)) ? name[0]! + ACCENTS.get(name.slice(1)) : undefined);
 /** Undoes &amp; and &#38;. */
-const references = (s: string) => s.includes("&") ? s.replace(/&(?:#x([\da-f]{1,8})|#(\d{1,8})|([a-z]{2,7}));?/gi, (all, hex, dec, name) => hex ? letter(parseInt(hex, 16)) : dec ? letter(Number(dec)) : NAMED[name.toLowerCase()] ?? all) : s;
+const references = (s: string) => s.includes("&") ? s.replace(/&(?:#x([\da-f]{1,8})|#(\d{1,8})|([a-z]{2,14}));?/gi, (all, hex, dec, name) => hex ? letter(parseInt(hex, 16)) : dec ? letter(Number(dec)) : named(name.toLowerCase()) ?? all) : s;
 /** Undoes \x26 and \u0026. */
 const escapes = (s: string) => s.includes("\\") ? s.replace(/\\(?:x([\da-f]{2})|u([\da-f]{4})|u\{([\da-f]{1,6})\})/gi, (_, a, b, c) => letter(parseInt(a ?? b ?? c, 16))) : s;
-/** Undoes %26, and calls `each` with what stood in signs like that. */
-const percents = (s: string, each?: (s: string) => void) => s.includes("%") ? s.replace(/(?:%[\da-f]{2}){1,999}/gi, (all) => {
-  let t: string;
-  try { t = decodeURIComponent(all); } catch { t = all.replace(/%(..)/g, (_, hex) => letter(parseInt(hex, 16))); }
+/** Undoes %26 and %u0026, and calls `each` with what stood in signs like the first. They are read in rows, which must not end in the middle of a letter. */
+const percents = (s: string, each?: (s: string) => void) => s.includes("%") ? s.replace(/%u([\da-f]{4})/gi, (_, hex) => letter(parseInt(hex, 16))).replace(/(?:%[c-f][\da-f](?:%[89ab][\da-f]){1,3}|%[\da-f]{2}){1,333}/gi, (all) => {
+  const t = UTF8.decode(fromHex(all.replaceAll("%", "")));
   each?.(t);
   return t;
 }) : s;
 
-/** What base64 stands for, with one character for each byte. */
+/** What base64 stands for, up to the first sign that does not belong to it. With one character for each byte. */
 function binary(s: string): string {
-  s = s.replace(/=+$/, "").replaceAll("-", "+").replaceAll("_", "/");
-  try { return atob(s.length % 4 === 1 ? s.slice(0, -1) : s); } catch { return ""; }
+  const end = nextIn(s, NO_BASE64, 0);
+  return atob(s.slice(0, end % 4 === 1 ? end - 1 : end).replaceAll("-", "+").replaceAll("_", "/"));
 }
 const fromBase64 = (s: string) => { const t = binary(s), b = new Uint8Array(t.length); for (let i = 0; i < b.length; i++) b[i] = t.charCodeAt(i); return b; };
 const fromHex = (s: string) => { const b = new Uint8Array(s.length >> 1); for (let i = 0; i < b.length; i++) b[i] = parseInt(s.slice(2 * i, 2 * i + 2), 16); return b; };
 /** Null if there are other numbers among them. */
-const fromCodes = (s: string) => { const all = s.split(",").map(Number); return all.every((n) => n <= 255) ? Uint8Array.from(all) : null; };
+const fromCodes = (s: string) => { const all = s.replace(/,\s{0,99}$/, "").split(",").map(Number); return all.every((n) => n <= 255) ? Uint8Array.from(all) : null; };
 
-const UTF8 = new TextDecoder("utf-8", { fatal: true });
+/** Errors take much longer than all else, so nothing here is tried that can fail. */
+const UTF8 = new TextDecoder();
 /** The text in these bytes, or null if they are something else. */
-const textIn = (b: Uint8Array) => { try { const s = UTF8.decode(b); return /[\0-\x08\x0e-\x1f\x7f]/.test(s) ? null : s; } catch { return null; } };
+const textIn = (b: Uint8Array) => { const s = UTF8.decode(b); return /[\0-\x08\x0e-\x1f\x7f\ufffd]/.test(s) ? null : s; };
 /** Pictures, and what else pages hold for the same reasons: fonts, sound, films and WebAssembly. */
 const isPicture = (b: Uint8Array) => /^(?:\x89PNG|\xff\xd8\xff|GIF8|RIFF|wOF[F2]|\0\x01\0\0|OTTO|\0\0[\x01\x02]\0|BM|ID3|OggS|\xff[\xe0-\xff]|\x1aE\xdf\xa3|....ftyp|\0asm|(?:<[?!][^>]*>|\s)*<svg)/is.test(String.fromCharCode(...b.subarray(0, 1000)));
 
-// In a hostile page, everything can be millions of letters long. Browsers give up on regular expressions that repeat something so often, so none here does.
-// To find where something ends, look for the first letter that does not belong to it.
+// In a hostile page, everything can be millions of letters long. Some browsers give up on a regular expression that repeats a choice or a class of Unicode so often,
+// and any gets slow if it reads the same letters again and again. So every repetition of that kind has a limit, and to find where something ends, look for the first letter that does not belong to it.
 const nextIn = (s: string, wanted: RegExp, from: number) => { wanted.lastIndex = from; return wanted.exec(s)?.index ?? s.length; };
 const NO_BLANK = /\S/g, NO_GAP = /[^\s/]/g, NAME_END = /[\s/>=]/g, VALUE_END = /[\s>]/g, COMMENT_END = /--!?>/g, NO_BASE64 = /[^\w+/-]/g, NO_CODE = /[^\da-fx,\s]/gi;
 /** Base64 is often written in lines, which are put together again. The line end comes first here because that is much faster to look for. */
@@ -92,27 +107,50 @@ const LINE_ENDS = /\\?\r?\n(?<=[\w+/-]{40}\\?\r?\n)[ \t]{0,99}(?=[\w+/-])/g;
 const PACKED = /["'`,](?=[\w+/-]{16})|\b(?:0x[\da-f]{1,2}|\d{1,3})(?:\s{0,9},\s{0,9}(?:0x[\da-f]{1,2}|\d{1,3})){7}/gi;
 /** Elements of HTML whose content is not made of tags, and those of them whose content is shown. */
 const RAW = new Set(["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript"]), SHOWN = new Set(["textarea", "title", "xmp"]);
+/** What matters for the end of a script: see scriptEnd(). */
+const IN_IMAGE = /<!(?:--|\[CDATA\[)|<\/(?:[^\s:></]{1,99}:)?script(?=[\s/>])/gi, IN_HTML = /<!--|-->|<\/?script(?=[\s/>])/gi;
 /** Elements that open what they are given as a page. */
 const FRAMES = new Set(["iframe", "frame", "embed", "object"]);
+
+/** Where the text after the next `mark` begins. */
+const after = (s: string, mark: string, from: number) => { const i = s.indexOf(mark, from); return i < 0 ? s.length : i + mark.length; };
+
+/** Where the script that begins at `from` ends. Not every closing tag ends it. */
+function scriptEnd(s: string, from: number, image: boolean): number {
+  if (image) for (let i = from; ;) {
+    i = nextIn(s, IN_IMAGE, i);
+    if (s[i + 1] !== "!") return i;
+    i = s[i + 2] === "-" ? after(s, "-->", i + 4) : after(s, "]]>", i);
+  }
+  let depth = 0; // 1: behind <!--, 2: also behind another <script>, to which the next closing tag belongs
+  for (let i = nextIn(s, IN_HTML, from); ; i = nextIn(s, IN_HTML, i + 2)) {
+    const next = s[i + 1];
+    if (next === undefined || next === "/" && depth < 2) return i;
+    depth = next === "-" ? 0 : next === "/" ? 1 : next === "!" ? Math.max(depth, 1) : depth && 2;
+  }
+}
 
 /** `xml`: SVG and XHTML have other rules than HTML. When in doubt, something counts as a script. */
 export function readPage(source: string, xml = false): Page {
   const text: string[] = [], attributes: string[] = [], facts = new Set<Fact>(), scripts: Page["scripts"] = [];
   const pages = [{ source, xml }], code: string[] = [];
   /** `data`: found so far in the script or attribute at hand, because what belongs together may be cut in pieces, but stands in one place. */
-  let shown = 0, length = 0, data = 0, room = MAX_UNPACKED;
+  let length = 0, data = 0, room = MAX_UNPACKED, read = 0;
 
-  for (let i = 0; i < pages.length && i < MAX_PAGES; i++) {
-    parse(pages[i]!.source.replace(LINE_ENDS, ""), pages[i]!.xml);
+  for (let i = 0; i < MAX_PAGES && read < MAX_READ && pages.length; i++) {
+    const page = pages.shift()!;
+    read += page.source.length;
+    parse(page.source, page.xml);
     for (const s of code.splice(0)) if (s.trim()) run(s);
   }
-  if (shown < LITTLE_TEXT) facts.add("little-text");
-  if (length < LITTLE_CODE) facts.add("little-code");
-  return { anywhere: [plain(text.join("")), plain(attributes.join("")), ...scripts.map((s) => s.script)].join("\n"), facts, scripts };
+  const words = plain(text.join(""));
+  if (!pages.length && words.length < LITTLE_TEXT) facts.add("little-text");
+  if (!pages.length && length < LITTLE_CODE) facts.add("little-code");
+  return { anywhere: [words, plain(attributes.join("")), ...scripts.map((s) => s.script)].join("\n"), facts, scripts };
 
   function parse(source: string, xml: boolean) {
-    let at = 0, style = false;
-    const after = (mark: string, from: number) => { const i = source.indexOf(mark, from); return i < 0 ? source.length : i + mark.length; };
+    /** `images`: how many are open here. The rules of XML also hold for an image within HTML. */
+    let at = 0, style = false, images = Number(xml);
     while (at < source.length) {
       let tag = source.indexOf("<", at);
       if (tag < 0) tag = source.length;
@@ -120,36 +158,34 @@ export function readPage(source: string, xml = false): Page {
       const first = source.charCodeAt(tag + 1) | 32;
       if (!(first >= 97 && first <= 122)) { // not the start of an element
         const next = source[tag + 1];
-        if (source.startsWith("<!--", tag)) at = after(">", nextIn(source, COMMENT_END, tag + 2));
-        else if (source.startsWith("<![CDATA[", tag)) { at = after("]]>", tag); if (!style) say(source.slice(tag + 9, at - 3)); }
-        else if (next === "/" || next === "!" || next === "?") { at = after(">", tag); style &&= !/^<\/(?:[^\s:>]+:)?style/i.test(source.slice(tag, tag + 30)); }
-        else at = tag + 1;
+        if (source.startsWith("<!--", tag)) at = after(source, ">", nextIn(source, COMMENT_END, tag + 2));
+        else if (images && source.startsWith("<![CDATA[", tag)) { at = after(source, "]]>", tag); if (!style) say(source.slice(tag + 9, at - 3)); }
+        else if (next === "/" || next === "!" || next === "?") {
+          at = after(source, ">", tag);
+          const ended = /^<\/(?:[^\s:>]+:)?(style|svg)/i.exec(source.slice(tag, tag + 30))?.[1]?.toLowerCase();
+          if (ended) style = false;
+          if (ended === "svg" && images) images--;
+        } else at = tag + 1;
         continue;
       }
       let end = nextIn(source, NAME_END, tag + 1), name = source.slice(tag + 1, end).toLowerCase();
-      if (xml) name = name.slice(name.indexOf(":") + 1);
+      if (images) name = name.slice(name.indexOf(":") + 1);
       for (let from = nextIn(source, NO_GAP, end); from < source.length && source[from] !== ">"; from = nextIn(source, NO_GAP, end)) {
         end = nextIn(source, NAME_END, from + 1);
         const key = source.slice(from, end).toLowerCase(), equals = nextIn(source, NO_BLANK, end);
         let value = "";
         if (source[equals] === "=") {
           const start = nextIn(source, NO_BLANK, equals + 1), quote = source[start] === '"' || source[start] === "'";
-          end = quote ? after(source[start]!, start + 1) : nextIn(source, VALUE_END, start);
+          end = quote ? after(source, source[start]!, start + 1) : nextIn(source, VALUE_END, start);
           value = quote ? source.slice(start + 1, end - 1) : source.slice(start, end);
         }
         attribute(name, key.slice(key.indexOf(":") + 1), references(value));
       }
-      at = after(">", end);
-      if (xml ? name !== "script" || source[at - 2] === "/" : !RAW.has(name)) { style ||= name === "style" && source[at - 2] !== "/"; continue; }
-      const close = new RegExp(`</${xml ? "(?:[^\\s:>]+:)?" : ""}${name}(?=[\\s/>])`, "gi");
-      let stop = source.length;
-      for (let from = at; ;) {
-        close.lastIndex = from;
-        stop = close.exec(source)?.index ?? source.length;
-        const block = xml ? source.indexOf("<![CDATA[", from) : -1; // in which the closing tag means nothing
-        if (block < 0 || block > stop) break;
-        from = after("]]>", block);
-      }
+      at = after(source, ">", end);
+      const empty = source[at - 2] === "/";
+      if (name === "svg" && !empty) images++;
+      if (images ? name !== "script" || empty : !RAW.has(name)) { style ||= name === "style" && !empty; continue; }
+      const stop = name === "script" ? scriptEnd(source, at, images > 0) : nextIn(source, new RegExp(`</${name}(?=[\\s/>])`, "gi"), at);
       const inside = source.slice(at, stop);
       at = stop;
       if (name === "script") code.push(references(inside.replace(/<!\[CDATA\[|\]\]>/g, ""))); // also in HTML, where an image can stand among the tags
@@ -159,7 +195,6 @@ export function readPage(source: string, xml = false): Page {
 
   function say(s: string) {
     text.push(s);
-    if (shown < LITTLE_TEXT) shown += plain(s).length;
     unpackAll(s);
   }
 
@@ -168,6 +203,7 @@ export function readPage(source: string, xml = false): Page {
     if (key.startsWith("on") || start.startsWith("javascript:")) { code.push(value); return; }
     if (key === "srcdoc") { pages.push({ source: value, xml: false }); return; }
     if (start.startsWith("data:")) {
+      if (element === "link") return; // a style sheet, a font or an icon
       data = 0;
       const comma = value.indexOf(",") + 1, type = value.slice(0, comma), body = percents(value.slice(comma));
       const inside = /;\s*base64\s*,$/i.test(type) ? unpack(body.replace(/\s+/g, "")) : body;
@@ -178,9 +214,9 @@ export function readPage(source: string, xml = false): Page {
     attributes.push(`[${key}=${value}]`);
   }
 
-  /** If there is nothing else in it. */
+  /** Unpacks `s` if it is nothing but base64. */
   function unpackAll(s: string) {
-    s = s.trim();
+    s = s.replace(LINE_ENDS, "").trim();
     data = 0;
     if (s.length >= 16 && nextIn(s, NO_BASE64, 0) >= s.length - 2) unpack(s);
   }
@@ -189,9 +225,9 @@ export function readPage(source: string, xml = false): Page {
   function unpack(s: string, read: (s: string) => Uint8Array | null = fromBase64): string | null {
     // Most short pieces are only names, so their first letters are tried before all else.
     if (read === fromBase64 && s.length < 64 && !/^[\t\n\r -~]*$/.test(binary(s.slice(0, 8)))) return null;
-    const whole = (room -= s.length) >= 0, b = read(whole ? s : s.slice(0, START));
+    const whole = s.length <= START || (room -= s.length) >= 0, b = read(whole ? s : s.slice(0, START));
     if (!b) return null;
-    if (contentKind(b, 1e9) !== "other" || !isPicture(b) && (data += s.length) >= MUCH_DATA) facts.add("embedded-file");
+    if (contentKind(b, 1e9) !== "other" || !isPicture(b) && (data += b.length) >= MUCH_DATA) facts.add("embedded-file");
     return whole ? textIn(b) : null;
   }
 
@@ -204,7 +240,7 @@ export function readPage(source: string, xml = false): Page {
       pages.push({ source: t, xml: false });
       return "";
     };
-    s = escapes(s).replace(/["'`]\s{0,99}\+\s{0,99}["'`]/g, "");
+    s = escapes(s.replace(LINE_ENDS, "")).replace(/["'`]\s{0,99}\+\s{0,99}["'`]/g, "");
     length += s.length;
     data = 0;
     PACKED.lastIndex = 0;

@@ -1,7 +1,8 @@
 /** Runs all rules, also those in testing, over a folder of ordinary web pages and SVG images. What they find there are false alarms. */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { decodePage, matches, readPage } from "../src/page.ts";
+import { extension } from "../src/kind.ts";
+import { decodePage, matches, PAGES, readPage } from "../src/page.ts";
 import { rules } from "../src/rules.ts";
 
 /** The share of pages at which a rule, or all of them together, may be wrong. */
@@ -12,9 +13,9 @@ if (!folder) throw new Error("Usage: bun scripts/false-alarms.ts <folder with or
 const all = rules(), wrong = new Map(all.map((r) => [r.id, 0]));
 let pages = 0, any = 0;
 for (const name of readdirSync(folder, { recursive: true, encoding: "utf8" })) {
-  const file = join(folder, name), type = /\.(?:(html?)|xhtml|xht|svg)$/i.exec(name);
-  if (!type || !statSync(file).isFile()) continue;
-  const page = readPage(decodePage(readFileSync(file)), !type[1]), hit = all.filter((r) => matches(r.all, page));
+  const file = join(folder, name), xml = PAGES.get(extension(name));
+  if (xml === undefined || !statSync(file).isFile()) continue;
+  const page = readPage(decodePage(readFileSync(file)), xml), hit = all.filter((r) => matches(r.all, page));
   pages++;
   if (hit.length) any++;
   for (const { id } of hit) { wrong.set(id, wrong.get(id)! + 1); console.log(`${id}: ${name}`); }

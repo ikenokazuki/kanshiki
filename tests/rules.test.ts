@@ -17,6 +17,10 @@ test("a rule can be written the way people write", () => {
   expect(checkRule("some-rule", good)).toEqual({ id: "some-rule", status: "testing", message: { en: "does something", ja: "何かをします" }, all: [{ script: ["navigator.clipboard"] }, { anywhere: ["win+r"], fact: ["little-text"] }], examples: { suspicious: ["a", "b", "c"], ordinary: ["d", "e", "f"] } });
 });
 
+test("a list with a name can stand in others", () => {
+  expect(checkRule("some-rule", good.replace("[Navigator.Clipboard]", "[&words [a, B], c]").replace('["Win + R"]', "[*words]")).all).toEqual([{ script: ["a", "b", "c"] }, { anywhere: ["a", "b"], fact: ["little-text"] }]);
+});
+
 describe("mistakes are refused, with the name of the rule", () => {
   const mistakes: [string, string, RegExp][] = [
     ["a misspelled place", good.replace("script:", "scripts:"), /scripts/],
@@ -25,11 +29,13 @@ describe("mistakes are refused, with the name of the rule", () => {
     ["an unknown fact", good.replace("little-text", "litle-text"), /litle-text/],
     ["another status", good.replace("testing", "on"), /status/],
     ["only one condition", good.replace(/  - script.*\n/, ""), /two conditions/],
-    ["an empty condition", good.replace("script: [Navigator.Clipboard]", "script: []"), /script/],
+    ["a condition without words", good.replace("script: [Navigator.Clipboard]", "script: []"), /script/],
+    ["a condition without a place", good.replace("script: [Navigator.Clipboard]", "{}"), /place/],
     ["a word without letters", good.replace("Win + R", "  "), /anywhere/],
     ["a word that is not text", good.replace('"Win + R"', "404"), /anywhere/],
     ["a word instead of a list", good.replace('["Win + R"]', '"Win + R"'), /anywhere/],
     ["a missing language", good.replace(", ja: 何かをします", ""), /message/],
+    ["an empty sentence", good.replace("何かをします", '""'), /message/],
     ["too few examples", good.replace("[d, e, f]", "[d, e]"), /examples/],
     ["no source", good.replace('["https://example.com/"]', "[]"), /source/],
     ["a source that is not a link", good.replace("https://example.com/", "a friend"), /source/],
@@ -42,7 +48,7 @@ describe("mistakes are refused, with the name of the rule", () => {
     expect(() => checkRule("some-rule", text)).toThrow(/some-rule/);
   });
   test("a name with other letters", () => expect(() => checkRule("Some rule", good)).toThrow(/name/));
-  test("a name that means something else already", () => expect(() => checkRule("encrypted", good)).toThrow(/name/));
+  test("a name that means something else already", () => { for (const name of ["encrypted", "too-large"]) expect(() => checkRule(name, good)).toThrow(/name/); });
 });
 
 describe("the examples of the rules", () => {

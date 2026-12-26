@@ -14,9 +14,9 @@ export interface Rule {
   examples: { suspicious: string[]; ordinary: string[] };
 }
 
-const FOLDER = `${import.meta.dir}/../rules`, PLACES = ["script", "link", "anywhere"], FIELDS = ["status", "message", "all", "examples", "sources"];
+const FOLDER = `${import.meta.dir}/../rules`, PLACES = ["script", "anywhere"], FIELDS = ["status", "message", "all", "examples", "sources"];
 /** What a report already uses for other things. */
-const TAKEN = ["program", "script", "shortcut", "disguised", "encrypted", "unsupported", "broken", "timeout"];
+const TAKEN = ["suspicious-program", "disguised", "program", "script", "shortcut", "disk-image", "encrypted", "too-large", "unsupported", "broken", "timeout", "no-model"];
 
 export function checkRule(id: string, text: string): Rule {
   const fail = (what: string): never => { throw new Error(`rules/${id}.yaml: ${what}`); };
@@ -28,14 +28,15 @@ export function checkRule(id: string, text: string): Rule {
   if (r === null || typeof r !== "object" || Array.isArray(r)) fail(`there must be the fields ${FIELDS.join(", ")}`);
   only(r, FIELDS);
   if (r.status !== "testing" && r.status !== "active") fail(`status must be "testing" or "active"`);
-  if (typeof r.message?.en !== "string" || typeof r.message.ja !== "string") fail("message needs the languages en and ja");
+  if (![r.message?.en, r.message?.ja].every((s) => typeof s === "string" && s.trim())) fail("message needs the languages en and ja");
   if (!Array.isArray(r.all) || r.all.length < 2) fail("all needs at least two conditions, because one sign alone is found in ordinary pages, too");
   if (!["suspicious", "ordinary"].every((kind) => list(r.examples?.[kind]) && r.examples[kind].length >= 3)) fail("examples needs at least three pages under suspicious, and three under ordinary");
   if (!list(r.sources) || !r.sources.every((s: string) => s.startsWith("https://"))) fail("sources needs at least one https:// address of a public description");
   const all = r.all.map((c: unknown): Condition => {
-    if (c === null || typeof c !== "object") return fail("each condition needs a place and a list of words");
+    if (c === null || typeof c !== "object" || !Object.keys(c).length) return fail("each condition needs a place and a list of words");
     only(c, [...PLACES, "fact"]);
-    return Object.fromEntries(Object.entries(c).map(([place, words]) => {
+    return Object.fromEntries(Object.entries(c).map(([place, value]) => {
+      const words = Array.isArray(value) ? value.flat() : value; // YAML can give a list a name and put it into others
       if (!list(words)) return fail(`${place} needs a list of words in quotation marks`);
       if (place === "fact") for (const w of words) if (!(FACTS as readonly string[]).includes(w)) fail(`the fact "${w}" is not known. Possible are ${FACTS.join(", ")}`);
       return [place, place === "fact" ? words : words.map(plain)];

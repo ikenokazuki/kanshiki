@@ -5,8 +5,10 @@ message:
   en: puts together a file that is hidden inside it and has you save it
   ja: 中に隠したファイルを組み立てて、保存させようとしています
 all:
-  # It has something saved.
-  - anywhere: [".download =", 'setAttribute("download"', 'attr("download"', "[download=", "msSaveBlob(", "msSaveOrOpenBlob(", "saveAs("]
+  # It has something saved ...
+  - anywhere: [&save [".download =", 'setAttribute("download"', 'attr("download"', "msSaveBlob(", "msSaveOrOpenBlob(", "saveAs("], "[download="]
+  # ... that comes from the page itself. A link with "download" can also lead to a file on a server.
+  - anywhere: [*save, "createObjectURL(", "[href=data:"]
   - fact: [embedded-file]
   # Large programs inside a page, such as those that draw charts, hold data and can save pictures.
   - fact: [little-code]
@@ -18,6 +20,6 @@ examples:
   ordinary:
     - <script>a.href = URL.createObjectURL(new Blob([rows.join("\n")])); a.download = "table.csv"</script>
     - <a download="logo.png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ">Logo</a>
-    - <a download href="https://example.com/report.zip">Report</a>
+    - <a download href="https://example.com/report.zip">Report</a> <input type="hidden" value="UEsDBAoAAAAAAAAAIQCGphA2BQAAAAUAAAAFAAAAYS50eHRoZWxsbw==">
 sources:
   - https://attack.mitre.org/techniques/T1027/006/
