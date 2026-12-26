@@ -108,7 +108,16 @@ Only 12 of the SVG images contain scripts, so this says little about such images
 
 This was the second try. The first rules raised as few false alarms, but noticed only 6, 5 and 7 (in the order of the table) of ten pages that an AI model had written for each trick. We changed them with the help of pages that others had published, and collected everything above anew. We did not try a third time.
 
-A page of 10 MB with 140,000 scripts, the largest that is read, took 0.6 to 0.8 seconds in the browsers on our small server. The slowest page that we could build on purpose took 7.4 seconds. We looked for such pages by repeating small pieces at random.
+After this measurement, a review found two mistakes in the code that reads pages. It took some plain addresses for hidden ones, and it said nothing when it stopped reading a page that holds dozens of others. Both are corrected. To see whether that changes the numbers, we compared both versions on the ten deceptive pages and on 29,791 ordinary pages and images, those above and 19,343 others. The rule fires on the same ones as before.
+
+**What it gets wrong.** Among these 29,791, it fires on seven:
+
+- Three hold much the same script, which sends visitors on to an address that it works out. That is what the rule is about, but the pages count as ordinary.
+- Two decode something else, such as a login token, and then open an address that anybody can read.
+- One is a login page that decodes its settings and goes to an address from the link.
+- One holds scripts that a tool had packed to make the site faster.
+
+A page of 10 MB with 140,000 scripts, the largest that is read, took 0.6 to 0.8 seconds in the browsers on our small server. The slowest page that we could build on purpose took about 8 seconds. We looked for such pages by repeating small pieces at random.
 
 ## The calculation
 
