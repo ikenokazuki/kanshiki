@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 
-const PAGE = `<!doctype html><title>file-scan</title><script type="module" src="/page.js"></script>`;
+const PAGE = `<!doctype html><title>Kanshiki</title><script type="module" src="/page.js"></script>`;
 const SCRIPTS = {
   "/page.js": `import { scanFile } from "/dist/index.js"; import { describe } from "/dist/messages.js"; import * as numbers from "/numbers.js"; Object.assign(window, { scanFile, describe, numbers, ready: true });`,
   "/stuck.js": "for (;;);",
@@ -13,7 +13,7 @@ let asked = [], hidden = false;
 const dist = (name) => readFile(new URL(`../dist/${name}`, import.meta.url));
 
 createServer(async (request, response) => {
-  const path = new URL(request.url, "http://localhost").pathname.replace(/^\/demo\/$/, "/demo/index.html"), demo = path.startsWith("/demo/");
+  const path = new URL(request.url, "http://localhost").pathname.replace(/^\/demo\/$/, "/demo/index.html").replace(/^\/demo\/dist\//, "/dist/"), demo = path.startsWith("/demo/");
   if (path === "/asked") { hidden = false; return response.end(JSON.stringify(asked.splice(0))); }
   if (path === "/hide") { hidden = true; return response.end(); } // from now on, the model that came with the library cannot be loaded
   asked.push(path);

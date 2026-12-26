@@ -1,15 +1,15 @@
-import { scanFile } from "../dist/index.js";
-import { describe } from "../dist/messages.js";
+import { scanFile } from "./dist/index.js";
+import { describe } from "./dist/messages.js";
 
 const $ = (selector) => document.querySelector(selector), root = document.documentElement;
 
 /** Everything is loaded at once. From then on, the browser lets this page load nothing more, not even from the server it came from. */
 const loaded = Promise.all(["worker.js", "model.bin"].map(async (name) => {
-  const response = await fetch(`../dist/${name}`);
+  const response = await fetch(`dist/${name}`);
   if (!response.ok) throw new Error(`${name}: ${response.status}`);
   return URL.createObjectURL(await response.blob());
 })).then(([worker, model]) => {
-  document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "content-security-policy", content: "default-src 'none'; connect-src blob:; worker-src blob:" }));
+  document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "content-security-policy", content: "default-src 'none'; connect-src blob:; worker-src blob:; img-src data:" }));
   return { worker, model };
 });
 
@@ -62,7 +62,7 @@ function card({ file, contents, problem, report }) {
 
 /** The text for a report about a false alarm. */
 function falseAlarm(file, report) {
-  const text = Object.assign(element("textarea"), { readOnly: true, rows: 12, ariaLabel: say(TEXT.wrong) }), details = element("details", element("summary", say(TEXT.wrong)), element("p", say(TEXT.how)), text, element("p", Object.assign(element("a", say(TEXT.form)), { href: "https://github.com/ikenokazuki/file-scan/issues/new?template=false-alarm.yml", target: "_blank", rel: "noreferrer" })));
+  const text = Object.assign(element("textarea"), { readOnly: true, rows: 12, ariaLabel: say(TEXT.wrong) }), details = element("details", element("summary", say(TEXT.wrong)), element("p", say(TEXT.how)), text, element("p", Object.assign(element("a", say(TEXT.form)), { href: "https://github.com/ikenokazuki/kanshiki/issues/new?template=false-alarm.yml", target: "_blank", rel: "noreferrer" })));
   details.addEventListener("toggle", async () => {
     const without = (list) => list.map(({ path, ...rest }) => rest);
     const hash = file.size < 2 ** 28 ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join("") : "?";
@@ -73,7 +73,7 @@ function falseAlarm(file, report) {
 
 function speak(language) {
   root.lang = language;
-  document.title = `file-scan – ${$(`h1 :lang(${language})`).textContent}`;
+  document.title = `Kanshiki – ${$(`h1 :lang(${language})`).textContent}`;
   $("#busy").setAttribute("aria-label", say(TEXT.busy));
   for (const button of document.querySelectorAll("nav button")) button.setAttribute("aria-pressed", button.value === language);
   $("#results").replaceChildren(...results.map(card));

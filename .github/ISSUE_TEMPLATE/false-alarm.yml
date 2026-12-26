@@ -33,4 +33,4 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of file-scan, or the service where you saw it
+      label: Version of Kanshiki, or the service where you saw it

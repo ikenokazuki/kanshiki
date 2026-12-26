@@ -1,9 +1,27 @@
 {
-  "name": "file-scan",
-  "version": "0.0.0",
+  "name": "kanshiki",
+  "version": "0.1.0",
   "description": "Warns about dangerous files inside the browser, without sending them anywhere",
+  "keywords": [
+    "malware",
+    "malware-detection",
+    "antivirus",
+    "file-scanner",
+    "phishing",
+    "zip",
+    "browser",
+    "client-side",
+    "end-to-end-encryption",
+    "e2ee",
+    "privacy"
+  ],
+  "homepage": "https://ikenokazuki.github.io/kanshiki/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ikenokazuki/kanshiki.git"
+  },
+  "bugs": "https://github.com/ikenokazuki/kanshiki/issues",
   "license": "Apache-2.0",
-  "private": true,
   "type": "module",
   "exports": {
     ".": {
@@ -18,18 +36,13 @@
       "types": "./dist/messages.d.ts",
       "default": "./dist/messages.js"
     },
-    "./update": {
-      "types": "./dist/update.d.ts",
-      "default": "./dist/update.js"
-    },
     "./worker": "./dist/worker.js",
     "./model.bin": "./dist/model.bin"
   },
-  "bin": {
-    "file-scan-update": "./dist/cli.js"
-  },
   "files": [
     "dist",
+    "!dist/cli.*",
+    "!dist/update.*",
     "NOTICE",
     "THIRD_PARTY_LICENSES"
   ],

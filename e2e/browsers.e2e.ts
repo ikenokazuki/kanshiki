@@ -77,7 +77,7 @@ test("gives the same in Node.js", async () => {
 });
 
 test("the update command works in Node.js", async () => {
-  const { privateKey, publicKey } = generateKeyPairSync("ed25519"), folder = await mkdtemp(join(tmpdir(), "file-scan-")), to = join(folder, "model.bin");
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519"), folder = await mkdtemp(join(tmpdir(), "kanshiki-")), to = join(folder, "model.bin");
   const signed = release(readFileSync(new URL("../src/model.bin", import.meta.url)), { serial: 2, key: 1, made: "2027-01-03", privateKey });
   const server = createServer((_, response) => { response.end(signed); }).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -129,10 +129,12 @@ test("giving up takes effect at once, even while other scans come first", async 
 });
 
 test("the demo works without a network, and shows names as text", async ({ page, context }) => {
-  const outside: string[] = [];
+  const outside: string[] = [], errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("request", (r) => { if (!/^(?:http:\/\/127\.0\.0\.1:4173|blob:http:\/\/127\.0\.0\.1:4173)\//.test(r.url())) outside.push(r.url()); });
   await page.goto("/demo/");
   await expect(page.locator("meta[http-equiv=content-security-policy]")).toHaveCount(2); // everything is loaded
+  expect(errors).toEqual([]); // whoever looks for connections in the developer tools should not find a riddle there
   expect(await page.evaluate(() => fetch("/asked").then(() => "sent", () => "blocked"))).toBe("blocked");
   expect(await page.evaluate(() => new Promise((done) => { const script = Object.assign(document.createElement("script"), { src: "/page.js", onload: () => done("loaded"), onerror: () => done("blocked") }); document.head.append(script); }))).toBe("blocked");
   await context.setOffline(true);
@@ -160,7 +162,7 @@ test("the demo works without a network, and shows names as text", async ({ page,
     document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
   });
   await expect(first).toContainText("dropped.js");
-  expect(await page.title()).toBe("file-scan – 危険なファイルを、どこにも送らずに見つけます");
+  expect(await page.title()).toBe("Kanshiki – 危険なファイルを、どこにも送らずに見つけます");
   expect(outside).toEqual([]);
 });
 

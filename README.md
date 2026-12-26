@@ -1,10 +1,12 @@
-# file-scan
+# Kanshiki（鑑識）
 
 **Warns about dangerous files inside the browser, without sending them anywhere.**
 
-Services with end-to-end encryption cannot scan what they carry: the server never sees it. This library looks at a file where it is readable, in the browser of the person who is about to save it. It never runs the file, and nothing about the file leaves the page.
+Services with end-to-end encryption cannot scan what they carry: the server never sees it. This library looks at a file where it is readable, in the browser of the person who is about to save it. It never runs the file, and nothing about the file leaves the page. In Japanese, *kanshiki* is forensics: a close look at the evidence.
 
-[日本語](README.ja.md) · [How the accuracy was measured](docs/ACCURACY.md)
+**[Try it in your browser](https://ikenokazuki.github.io/kanshiki/)** · [日本語](README.ja.md) · [How the accuracy was measured](docs/ACCURACY.md)
+
+<img src="docs/images/demo.png" width="560" alt="The page to try it out. An archive with invoice.pdf.exe in it was dropped there, and the page says: This may be malware. Do not open it.">
 
 ## What it tells you
 
@@ -35,12 +37,12 @@ Some archives are built so that a scanner sees other files than the tool that un
 ## Use it
 
 ```bash
-npm install file-scan
+npm install kanshiki
 ```
 
 ```js
-import { scanFile } from "file-scan";
-import { describe } from "file-scan/messages";
+import { scanFile } from "kanshiki";
+import { describe } from "kanshiki/messages";
 
 const report = await scanFile(file, { name: "invoice.zip" }); // a Blob, or a File, which has its own name
 
@@ -83,10 +85,10 @@ Each scan runs in a Web Worker of its own, which is ended afterwards. Scans wait
 
 ### Serving the two extra files
 
-Vite and webpack 5 place `worker.js` and `model.bin` by themselves. With other tools, copy them from `file-scan/worker` and `file-scan/model.bin` to your server and say where they are:
+Vite and webpack 5 place `worker.js` and `model.bin` by themselves. With other tools, copy them from `kanshiki/worker` and `kanshiki/model.bin` to your server and say where they are:
 
 ```js
-await scanFile(file, { name, worker: "/assets/file-scan-worker.js", model: "/assets/file-scan-model.bin" });
+await scanFile(file, { name, worker: "/assets/kanshiki-worker.js", model: "/assets/kanshiki-model.bin" });
 ```
 
 They have to come from the same origin as the page. This content security policy is enough: `script-src 'self'; worker-src 'self'; connect-src 'self'`.
@@ -95,9 +97,9 @@ They have to come from the same origin as the page. This content security policy
 
 ```js
 import { readFile } from "node:fs/promises";
-import { scan, unpackModel } from "file-scan/core";
+import { scan, unpackModel } from "kanshiki/core";
 
-const model = async () => unpackModel(await readFile(new URL(import.meta.resolve("file-scan/model.bin"))));
+const model = async () => unpackModel(await readFile(new URL(import.meta.resolve("kanshiki/model.bin"))));
 const report = await scan(new Blob([await readFile("setup.exe")]), { name: "setup.exe", model });
 ```
 

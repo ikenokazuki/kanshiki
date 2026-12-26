@@ -97,7 +97,7 @@ class Container(unittest.TestCase):
         self.assertEqual(log, "none\n")
 
     def test_a_file_that_keeps_it_busy(self):
-        at, name = box.CONTAINER.index("--timeout") + 1, f"file-scan-test-{os.getpid()}"
+        at, name = box.CONTAINER.index("--timeout") + 1, f"kanshiki-test-{os.getpid()}"
         hasty = [*box.CONTAINER[:at], "2", "--name", name, *box.CONTAINER[at + 1:]]
         with mock.patch.object(box, "COMMAND", [*hasty, "bun", "-e", "setInterval(() => {}, 1000)"]):
             start = time.monotonic()

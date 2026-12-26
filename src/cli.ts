@@ -5,7 +5,7 @@ import { updateModel } from "./update.ts";
 const { values: { from, key: keys }, positionals: [to] } = parseArgs({ allowPositionals: true, options: { from: { type: "string" }, key: { type: "string", multiple: true } } });
 if (!to || !from || !keys) {
   // With "=", because a key can begin with "-".
-  console.error("Usage: file-scan-update <file> --from=<address of the signed model> --key=<public key> [--key=<spare public key>]");
+  console.error("Usage: kanshiki-update <file> --from=<address of the signed model> --key=<public key> [--key=<spare public key>]");
   process.exit(2);
 }
 const { updated, serial, knowsUntil, problem } = await updateModel({ to, from, keys }), model = serial === undefined ? "no model" : `model ${serial}, which knows malware until ${knowsUntil}`;

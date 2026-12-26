@@ -17,6 +17,6 @@ body:
   - type: input
     id: where
     attributes:
-      label: Version of file-scan, browser and bundler
+      label: Version of Kanshiki, browser and bundler
     validations:
       required: true

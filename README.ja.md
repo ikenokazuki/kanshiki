@@ -1,10 +1,12 @@
-# file-scan
+# Kanshiki（鑑識）
 
 **危険なファイルを、どこにも送らずに、ブラウザの中で見つけて知らせます。**
 
 エンドツーエンド暗号化のサービスは、運んでいるファイルを検査できません。サーバーから中身が見えないからです。このライブラリは、中身が読める場所、つまり保存しようとしている人のブラウザの中で、ファイルを調べます。ファイルを動かすことはなく、ファイルについての情報がページの外へ出ることもありません。
 
-[English](README.md) · [精度の測り方（英語）](docs/ACCURACY.md)
+**[ブラウザで試す](https://ikenokazuki.github.io/kanshiki/)** · [English](README.md) · [精度の測り方（英語）](docs/ACCURACY.md)
+
+<img src="docs/images/demo.ja.png" width="560" alt="試せるページ。invoice.pdf.exe が入った ZIP を調べて、「危険なファイルの疑いがあります。開かないでください。」と出ているところ">
 
 ## 分かること
 
@@ -35,12 +37,12 @@ ZIP の中には、検査の道具と、あとで展開する道具とで、違�
 ## 使い方
 
 ```bash
-npm install file-scan
+npm install kanshiki
 ```
 
 ```js
-import { scanFile } from "file-scan";
-import { describe } from "file-scan/messages";
+import { scanFile } from "kanshiki";
+import { describe } from "kanshiki/messages";
 
 const report = await scanFile(file, { name: "請求書.zip" }); // Blob か File。File なら名前は省けます
 
@@ -83,10 +85,10 @@ if (report.verdict !== "nothing-found") {
 
 ### 2 つの追加ファイルの置き方
 
-Vite と webpack 5 は、`worker.js` と `model.bin` を自動で置きます。ほかの道具では、`file-scan/worker` と `file-scan/model.bin` をサーバーに写し、場所を指定してください。
+Vite と webpack 5 は、`worker.js` と `model.bin` を自動で置きます。ほかの道具では、`kanshiki/worker` と `kanshiki/model.bin` をサーバーに写し、場所を指定してください。
 
 ```js
-await scanFile(file, { name, worker: "/assets/file-scan-worker.js", model: "/assets/file-scan-model.bin" });
+await scanFile(file, { name, worker: "/assets/kanshiki-worker.js", model: "/assets/kanshiki-model.bin" });
 ```
 
 どちらも、ページと同じ配布元に置く必要があります。CSP は `script-src 'self'; worker-src 'self'; connect-src 'self'` で足ります。
@@ -95,9 +97,9 @@ await scanFile(file, { name, worker: "/assets/file-scan-worker.js", model: "/ass
 
 ```js
 import { readFile } from "node:fs/promises";
-import { scan, unpackModel } from "file-scan/core";
+import { scan, unpackModel } from "kanshiki/core";
 
-const model = async () => unpackModel(await readFile(new URL(import.meta.resolve("file-scan/model.bin"))));
+const model = async () => unpackModel(await readFile(new URL(import.meta.resolve("kanshiki/model.bin"))));
 const report = await scan(new Blob([await readFile("setup.exe")]), { name: "setup.exe", model });
 ```
 

@@ -18,7 +18,7 @@ const make = (serial: number, changes: Partial<Parameters<typeof release>[1]> = 
 let answer: () => Response | Promise<Response>;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => answer() });
 const offer = (file: Uint8Array) => { answer = () => new Response(file as Uint8Array<ArrayBuffer>); };
-const root = await mkdtemp(join(tmpdir(), "file-scan-"));
+const root = await mkdtemp(join(tmpdir(), "kanshiki-"));
 afterAll(async () => { await server.stop(true); await rm(root, { recursive: true }); });
 
 let folder: string, to: string;
