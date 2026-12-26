@@ -27,14 +27,9 @@ Ranges are 95% confidence intervals.
 
 What the model learned from is two years older than what it was measured on. Expect it to recognize less as time goes on, until it is trained again.
 
-For comparison, on the same files and the same day:
+For comparison, [ClamAV](https://www.clamav.net/) 1.4.3 recognized 72 of the same 292 files on the same day (24.7%), and raised no alarm on 208 ordinary programs. It does not run in a browser.
 
-| | Recognized | Alarms on 208 ordinary programs |
-|---|---|---|
-| file-scan | 52.4% | not measured on these: some were used in training |
-| [ClamAV](https://www.clamav.net/) 1.4.3, does not run in a browser. Its signatures were newer than the samples | 24.7% | 0 |
-
-ClamAV's number may surprise. Its 3.6 million official signatures were loaded, and it read every file without an error. It recognized all 25 samples of WannaCry, njRAT, AsyncRAT, DCRat and coin miners, but only 5 of 62 from 23 families of information stealers (file-scan: 20 and 35). In [a study by Splunk](https://www.splunk.com/en_us/blog/security/how-good-is-clamav-at-detecting-commodity-malware.html) from 2022, it recognized 60% of 416,561 samples of all kinds from the same source. We used its default settings and no signatures from others.
+That may surprise. Its signatures were newer than the files, all 3.6 million official ones were loaded, and it read every file without an error. It recognized all 25 samples of WannaCry, njRAT, AsyncRAT, DCRat and coin miners, but only 5 of 62 from 23 families of information stealers (Kanshiki: 20 and 35). In [a study by Splunk](https://www.splunk.com/en_us/blog/security/how-good-is-clamav-at-detecting-commodity-malware.html) from 2022, it recognized 60% of 416,561 samples of all kinds from the same source. We used its default settings and no signatures from others.
 
 ## Ordinary programs
 
